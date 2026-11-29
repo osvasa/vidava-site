@@ -120,7 +120,18 @@
     .page-back { left: 20px; }
   }
   .vb { font-family: 'Arial Rounded MT Bold', 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+  .in-app .page-back { display: none; }
 </style>
+<script>
+(function () {
+  if (new URLSearchParams(location.search).get('app') !== '1') return;
+  document.documentElement.className += ' in-app';
+  document.addEventListener('DOMContentLoaded', function () {
+    var links = document.querySelectorAll('a[href="/privacy-policy"], a[href="/terms"]');
+    for (var i = 0; i < links.length; i++) links[i].setAttribute('href', links[i].getAttribute('href') + '?app=1');
+  });
+})();
+</script>
 </head>
 <body>
 
