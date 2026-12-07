@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="referrer" content="no-referrer"/>
+<meta name="robots" content="noindex"/>
+<title>VIDAVA</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    background: #0B0B0F;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    -webkit-font-smoothing: antialiased;
+  }
+  .brand {
+    margin-top: 40px;
+    display: flex; align-items: center; justify-content: center; gap: 9px;
+    font-family: 'Arial Rounded MT Bold', 'Arial Rounded MT', Arial, sans-serif;
+    font-weight: 700;
+    font-size: 24px;
+    letter-spacing: 1px;
+    color: #fff;
+    text-align: center;
+  }
+  .brand img { display: block; width: 56px; height: 22px; }
+  .note { margin-top: 16px; font-size: 14px; line-height: 20px; color: #FF5FB0; }
+  main { width: 100%; max-width: 440px; padding: 40px 20px 0; flex: 1; }
+  [hidden] { display: none !important; }
+  h1 { font-size: 26px; line-height: 32px; font-weight: 700; }
+  .line { margin-top: 8px; font-size: 15px; line-height: 22px; color: #9A9A9E; }
+  .go {
+    display: block; width: 100%; margin-top: 24px; padding: 15px 20px; border: 0; border-radius: 14px;
+    background: #FBD65B; color: #0B0B0F; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  .go:focus-visible, .sw:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .head { margin: 40px 4px 8px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 1px; color: #9A9A9E; }
+  .box { background: #1C1C22; border: 1px solid #2A2A31; border-radius: 16px; }
+  .row { display: flex; align-items: center; gap: 16px; padding: 16px 18px; }
+  .row + .row { border-top: 1px solid #2A2A31; }
+  .row .t { flex: 1; min-width: 0; }
+  .row .a { font-size: 16px; line-height: 22px; font-weight: 700; }
+  .row .b { font-size: 13px; line-height: 18px; color: #9A9A9E; margin-top: 2px; }
+  .sw {
+    position: relative; flex: none; width: 50px; height: 30px; border-radius: 15px; border: 0; padding: 0;
+    background: #3A3A42; cursor: pointer; transition: background .15s;
+  }
+  .sw::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 12px;
+    background: #9A9A9E; transition: transform .15s, background .15s;
+  }
+  .sw[aria-checked="true"] { background: #2DE2C8; }
+  .sw[aria-checked="true"]::after { transform: translateX(20px); background: #fff; }
+  footer { padding: 32px 20px 28px; font-size: 12px; line-height: 18px; color: #9A9A9E; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
+</style>
+</head>
+<body>
+<div class="brand"><img src="/vidava-mark-email.png" width="56" height="22" alt=""><span>VIDAVA</span></div>
+<main>
+<div id="content" hidden>
+  <div id="ask" hidden>
+    <h1 id="askHead"></h1>
+    <button class="go" id="go" type="button">Unsubscribe</button>
+  </div>
+  <div id="done" hidden>
+    <h1>You are unsubscribed</h1>
+    <p class="line" id="doneLine"></p>
+  </div>
+  <div id="settings" hidden>
+    <h1>Email settings</h1>
+  </div>
+  <div class="head">EMAILS</div>
+  <div class="box">
+    <div class="row">
+      <div class="t"><div class="a">Payment due</div><div class="b">A reminder before each card is due.</div></div>
+      <button class="sw" id="swPayment" type="button" role="switch" aria-checked="true" aria-label="Payment due"></button>
+    </div>
+    <div class="row">
+      <div class="t"><div class="a">Monthly summary</div><div class="b">What you earned, saved and spent each month.</div></div>
+      <button class="sw" id="swSummary" type="button" role="switch" aria-checked="true" aria-label="Monthly summary"></button>
+    </div>
+  </div>
+</div>
+<p class="note" id="note" role="alert" hidden></p>
+</main>
+<footer>VIDAVA, Inc.</footer>
+<script>
+(function () {
+  var API = "https://payjfhkpnsmyawugymfl.supabase.co/functions/v1/email-preferences";
+  var params = new URLSearchParams(location.hash.replace(/^#/, ""));
+  var token = params.get("t") || "";
+  var from = params.get("from");
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { payment: true, summary: true };
+  var SAY = { expired: "This link has expired.", failed: "That did not work. Try again.", offline: "No internet connection. Try again." };
+
+  function say(kind) { $("note").textContent = SAY[kind]; $("note").hidden = false; }
+  function clear() { $("note").hidden = true; }
+  // Resolves with the answer, or rejects with "expired" (401), "offline" (no answer at all) or "failed" (any other answer).
+  function call(body) {
+    body.t = token;
+    return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" })
+      .then(function (r) {
+        if (r.status === 401) throw "expired";
+        if (!r.ok) throw "failed";
+        return r.json();
+      }, function () { throw "offline"; });
+  }
+  function draw() {
+    $("swPayment").setAttribute("aria-checked", String(state.payment));
+    $("swSummary").setAttribute("aria-checked", String(state.summary));
+  }
+  function take(p) { state.payment = p.payment !== false; state.summary = p.summary !== false; draw(); }
+  function toggle(kind) {
+    var next = !state[kind];
+    state[kind] = next; draw(); clear();
+    call({ action: "set", kind: kind, on: next }).then(take).catch(function (why) { state[kind] = !next; draw(); say(why); });
+  }
+  $("swPayment").addEventListener("click", function () { toggle("payment"); });
+  $("swSummary").addEventListener("click", function () { toggle("summary"); });
+
+  if (!token) return;
+  call({ action: "read" }).then(function (p) {
+    take(p);
+    $("content").hidden = false;
+    if (from === "payment" || from === "summary") {
+      $("askHead").textContent = from === "payment" ? "Stop payment reminder emails?" : "Stop monthly summary emails?";
+      $("ask").hidden = false;
+      $("go").addEventListener("click", function () {
+        clear();
+        call({ action: "unsubscribe", from: from }).then(function (q) {
+          take(q);
+          $("doneLine").textContent = from === "payment" ? "You will get no more payment reminder emails." : "You will get no more monthly summary emails.";
+          $("ask").hidden = true; $("done").hidden = false;
+        }).catch(say);
+      });
+    } else {
+      $("settings").hidden = false;
+    }
+  }).catch(say);
+})();
+</script>
+</body>
+</html>
