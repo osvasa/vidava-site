@@ -110,17 +110,21 @@
   };
   var SAY = { expired: "This link has expired.", failed: "That did not work. Try again.", offline: "No internet connection. Try again." };
 
-  function say(kind) { $("note").textContent = SAY[kind]; $("note").hidden = false; }
+  // Any rejection that is not one of the three known kinds shows the failed sentence, never an empty note.
+  function say(kind) { $("note").textContent = SAY[kind] || SAY.failed; $("note").hidden = false; }
   function clear() { $("note").hidden = true; }
-  // Resolves with the answer, or rejects with "expired" (401), "offline" (no answer at all) or "failed" (any other answer).
+  // Resolves with the answer, or rejects with "expired" (401), "offline" (no answer at all) or "failed" (any other answer,
+  // or no answer after 10 seconds).
   function call(body) {
     body.t = token;
-    return fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" })
+    var asked = fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" })
       .then(function (r) {
         if (r.status === 401) throw "expired";
         if (!r.ok) throw "failed";
         return r.json();
       }, function () { throw "offline"; });
+    var late = new Promise(function (resolve, reject) { setTimeout(function () { reject("failed"); }, 10000); });
+    return Promise.race([asked, late]);
   }
   function draw() {
     $("swPayment").setAttribute("aria-checked", String(state.payment));
@@ -135,7 +139,7 @@
   $("swPayment").addEventListener("click", function () { toggle("payment"); });
   $("swSummary").addEventListener("click", function () { toggle("summary"); });
 
-  if (!token) return;
+  if (!token) { say("expired"); return; }
   call({ action: "read" }).then(function (p) {
     take(p);
     $("content").hidden = false;
