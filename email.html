@@ -99,6 +99,13 @@
   var from = params.get("from");
   var $ = function (id) { return document.getElementById(id); };
   var state = { payment: true, summary: true };
+  // The question and the line after it, by the kind of email the link came from. The welcome email turns off both switches.
+  var ASK = { payment: "Stop payment reminder emails?", summary: "Stop monthly summary emails?", welcome: "Stop all VIDAVA emails?" };
+  var DONE = {
+    payment: "You will get no more payment reminder emails.",
+    summary: "You will get no more monthly summary emails.",
+    welcome: "You will get no more reminders or summaries. Sign in codes still come."
+  };
   var SAY = { expired: "This link has expired.", failed: "That did not work. Try again.", offline: "No internet connection. Try again." };
 
   function say(kind) { $("note").textContent = SAY[kind]; $("note").hidden = false; }
@@ -130,14 +137,14 @@
   call({ action: "read" }).then(function (p) {
     take(p);
     $("content").hidden = false;
-    if (from === "payment" || from === "summary") {
-      $("askHead").textContent = from === "payment" ? "Stop payment reminder emails?" : "Stop monthly summary emails?";
+    if (from === "payment" || from === "summary" || from === "welcome") {
+      $("askHead").textContent = ASK[from];
       $("ask").hidden = false;
       $("go").addEventListener("click", function () {
         clear();
         call({ action: "unsubscribe", from: from }).then(function (q) {
           take(q);
-          $("doneLine").textContent = from === "payment" ? "You will get no more payment reminder emails." : "You will get no more monthly summary emails.";
+          $("doneLine").textContent = DONE[from];
           $("ask").hidden = true; $("done").hidden = false;
         }).catch(say);
       });
