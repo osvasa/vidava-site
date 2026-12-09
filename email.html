@@ -57,6 +57,7 @@
   }
   .sw[aria-checked="true"] { background: #2DE2C8; }
   .sw[aria-checked="true"]::after { transform: translateX(20px); background: #fff; }
+  .f-brand-inline { font-family: 'Arial Rounded MT Bold', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-weight: 700; }
   footer { padding: 32px 20px 28px; font-size: 12px; line-height: 18px; color: #9A9A9E; text-align: center; }
   @media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
 </style>
@@ -90,7 +91,8 @@
 </div>
 <p class="note" id="note" role="alert" hidden></p>
 </main>
-<footer>VIDAVA, Inc.</footer>
+<footer>&copy; <span class="js-year"></span> <span class="f-brand-inline">VIDAVA</span>, Inc. All rights reserved.</footer>
+<script>(function(){var y=new Date().getFullYear(),e=document.querySelectorAll('.js-year');for(var i=0;i<e.length;i++)e[i].textContent=y;})();</script>
 <script>
 (function () {
   var API = "https://payjfhkpnsmyawugymfl.supabase.co/functions/v1/email-preferences";

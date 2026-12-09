@@ -120,6 +120,11 @@
   }
   .vb { font-family: 'Arial Rounded MT Bold', 'Helvetica Neue', Helvetica, Arial, sans-serif; }
   .in-app .page-back { display: none; }
+
+  .page-foot { max-width: 720px; margin: 0 auto; padding: 0 40px 48px; }
+  .page-foot div { border-top: 1px solid rgba(255,255,255,0.08); padding-top: 18px; text-align: center; font-size: 12px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; color: rgba(255,255,255,0.4); }
+  .f-brand-inline { font-family: 'Arial Rounded MT Bold', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-weight: 700; }
+  @media (max-width: 680px) { .page-foot { padding: 0 20px 40px; } }
 </style>
 <script>
 (function () {
@@ -230,5 +235,7 @@
     </div>
   </div>
 
+<footer class="page-foot"><div>&copy; <span class="js-year"></span> <span class="f-brand-inline">VIDAVA</span>, Inc. All rights reserved.</div></footer>
+<script>(function(){var y=new Date().getFullYear(),e=document.querySelectorAll('.js-year');for(var i=0;i<e.length;i++)e[i].textContent=y;})();</script>
 </body>
 </html>
