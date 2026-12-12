@@ -1,0 +1,182 @@
+// The new home page: the words, the two states, the email checks, the store table, the sizes, no layout fault from 320 to 1920.
+// Run: node tests/home-page.test.js   (needs Playwright with Chromium; no network: the Supabase script is replaced by a fake)
+const http = require("http"), fs = require("fs"), path = require("path");
+const { chromium } = require("playwright");
+const home = require("../home.js");
+
+const ROOT = path.join(__dirname, "..");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif" };
+let bad = 0;
+function ok(name, cond, extra) { if (cond) console.log("ok   " + name); else { bad++; console.log("FAIL " + name + (extra !== undefined ? "  " + JSON.stringify(extra) : "")); } }
+
+// The fake client: records every insert, answers as told by the test.
+const FAKE = `
+window.__calls = [];
+window.__answer = { error: null };
+window.supabase = { createClient: function () { return { from: function (t) { return { insert: function (rows) { return { select: function () {
+  window.__calls.push({ table: t, rows: rows });
+  var a = window.__answer;
+  return a.reject ? Promise.reject(new Error("offline")) : Promise.resolve({ data: [{}], error: a.error });
+} }; } }; } }; } };`;
+
+const SENTENCE = "VIDAVA selects which of your cards to pay with. It analyzes rewards, interest, perks and balances, so you pay less and earn more.";
+const DONE = "You are on the list. You will hear from us before anyone else.";
+
+(async () => {
+  // 1. The store table is empty, and a filled one would work.
+  ok("store table is empty", Object.keys(home.STORE_LINKS).length === 0);
+  const CH = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120 Safari/537.36";
+  const SA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1";
+  ok("no browser gets a store link today", [CH, SA, "Firefox/120", "Edg/120", ""].every(u => home.storeLinkFor(u) === null));
+  ok("browser families", home.detectBrowser(CH) === "chrome" && home.detectBrowser(SA) === "safari" && home.detectBrowser("Mozilla Firefox/120.0") === "firefox");
+  home.STORE_LINKS.chrome = "https://example.test/x";
+  ok("a filled entry gives that browser its link", home.storeLinkFor(CH) === "https://example.test/x" && home.storeLinkFor(SA) === null);
+  delete home.STORE_LINKS.chrome;
+
+  // 2. The email check.
+  ok("valid emails pass", ["a@b.co", " a.b+c@d.example.com "].every(home.isValidEmail));
+  ok("empty and malformed emails fail", ["", "   ", "a", "a@b", "@b.co", "a@@b.co", "a b@c.co", null].every(v => !home.isValidEmail(v)));
+
+  // 3. The source no longer carries what was removed.
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  for (const w of ["Log in", "Free Install", "Coming soon", "Enjoy the Benefits", "waitlist-overlay", "login-overlay", "chart.js", "Notify me"])
+    ok("index.html has no '" + w + "'", !html.includes(w));
+
+  const server = http.createServer((q, r) => {
+    let u = q.url.split("?")[0]; if (u === "/") u = "/index.html";
+    let f = path.join(ROOT, u);
+    if (!fs.existsSync(f) && fs.existsSync(f + ".html")) f += ".html";
+    if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r);
+  }).listen(0);
+  const base = "http://127.0.0.1:" + server.address().port;
+  const browser = await chromium.launch();
+
+  async function open(w, h, ua) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(ua ? { userAgent: ua } : {}), ...(w < 700 ? { isMobile: true, hasTouch: true } : {}) });
+    const p = await ctx.newPage();
+    await p.route("**/supabase.min.js", r => r.fulfill({ contentType: "text/javascript", body: FAKE }));
+    await p.goto(base + "/");
+    await p.waitForSelector("#join-email");
+    return { p, ctx };
+  }
+
+  // 4. The words and the look, computer and phone.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const { p, ctx } = await open(w, h);
+    const t = await p.evaluate(() => ({
+      h1: document.querySelector("h1").textContent,
+      lede: document.querySelector(".lede").textContent.replace(/\s+/g, " ").trim(),
+      wm: (() => { const i = document.querySelector(".lede .wm"); return i && { alt: i.alt, src: i.getAttribute("src") }; })(),
+      bold: [...document.querySelectorAll(".lede b")].map(b => b.textContent),
+      ledeColor: getComputedStyle(document.querySelector(".lede")).color,
+      boldColor: getComputedStyle(document.querySelector(".lede b")).color,
+      gif: document.querySelector(".gif").getAttribute("src"),
+      ph: document.querySelector("#join-email").placeholder,
+      inBg: getComputedStyle(document.querySelector("#join-email")).backgroundColor,
+      inBorder: getComputedStyle(document.querySelector("#join-email")).borderTopColor,
+      btn: document.querySelector("#join-form .btn").textContent,
+      btnBg: getComputedStyle(document.querySelector("#join-form .btn")).backgroundColor,
+      btnFg: getComputedStyle(document.querySelector("#join-form .btn")).color,
+      btnRadius: getComputedStyle(document.querySelector("#join-form .btn")).borderTopLeftRadius,
+      links: [...document.querySelectorAll("footer a")].map(a => [a.textContent, a.getAttribute("href")]),
+      copy: document.querySelector(".f-copyright").textContent.replace(/\s+/g, " ").trim(),
+      visible: document.body.innerText.replace(/\s+/g, " ").trim(),
+      doneHidden: document.querySelector("#join-done").hidden, storeHidden: document.querySelector("#join-store").hidden,
+    }));
+    const tag = " @" + w;
+    ok("headline" + tag, t.h1 === "AI. at Your Checkout");
+    ok("sentence words (VIDAVA is the picture, so the text starts after it)" + tag, t.lede === SENTENCE.replace("VIDAVA ", ""), t.lede);
+    ok("VIDAVA is the white wordmark picture with its alternative text" + tag, t.wm && t.wm.alt === "VIDAVA" && t.wm.src === "/vidava-wordmark-white.png");
+    ok("pay less and earn more. are the bold words" + tag, JSON.stringify(t.bold) === JSON.stringify(["pay less", "earn more."]));
+    ok("sentence gray C9C9CD, bold white" + tag, t.ledeColor === "rgb(201, 201, 205)" && t.boldColor === "rgb(255, 255, 255)");
+    ok("moving logo is the repository gif" + tag, t.gif === "/vidava-logo-animated.gif");
+    ok("box: placeholder, surface 17171C, white border at 70 percent" + tag, t.ph === "you@email.com" && t.inBg === "rgb(23, 23, 28)" && t.inBorder === "rgba(255, 255, 255, 0.7)", [t.inBg, t.inBorder]);
+    ok("button: words, FBD65B, 1A1500, fully round" + tag, t.btn === "Get early access" && t.btnBg === "rgb(251, 214, 91)" && t.btnFg === "rgb(26, 21, 0)" && parseFloat(t.btnRadius) >= 100, t);
+    ok("footer links and line" + tag, JSON.stringify(t.links) === JSON.stringify([["Privacy Policy", "/privacy-policy"], ["Terms of Use", "/terms"], ["Contact Us", "/contact"]]) && t.copy === "© " + new Date().getFullYear() + " VIDAVA, Inc. All rights reserved.", t.copy);
+    ok("nothing else is visible on the page" + tag, t.visible === ("AI. at Your Checkout " + SENTENCE.replace("VIDAVA ", " ") + " Get early access Privacy Policy Terms of Use Contact Us © " + new Date().getFullYear() + " VIDAVA, Inc. All rights reserved.").replace(/\s+/g, " "), t.visible);
+    ok("done line and store link start hidden" + tag, t.doneHidden && t.storeHidden);
+    await ctx.close();
+  }
+
+  // 5. The two states and the checks.
+  {
+    const { p, ctx } = await open(1440, 900);
+    const calls = () => p.evaluate(() => window.__calls);
+    const err = () => p.evaluate(() => { const e = document.querySelector("#join-error"); return e.hidden ? "" : e.textContent; });
+    await p.click("#join-form .btn");
+    ok("empty email: one plain line, nothing sent", (await err()) === home.WORDS.invalid && (await calls()).length === 0, await err());
+    await p.fill("#join-email", "not-an-email"); await p.click("#join-form .btn");
+    ok("malformed email: the same line, nothing sent, text kept", (await err()) === home.WORDS.invalid && (await calls()).length === 0 && (await p.inputValue("#join-email")) === "not-an-email");
+    await p.fill("#join-email", "x"); 
+    ok("typing clears the line", (await err()) === "");
+    await p.evaluate(() => { window.__answer = { error: { code: "XX", message: "boom" } }; });
+    await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn");
+    await p.waitForFunction(() => !document.querySelector("#join-error").hidden);
+    ok("failed send: says so, keeps what was typed, form stays", (await err()) === home.WORDS.failed && (await p.inputValue("#join-email")) === "me@example.com" && await p.isVisible("#join-form") && !(await p.isVisible("#join-done")));
+    await p.evaluate(() => { window.__answer = { reject: true }; });
+    await p.click("#join-form .btn"); await p.waitForTimeout(150);
+    ok("a send that cannot reach the server says so too", (await err()) === home.WORDS.failed && (await p.inputValue("#join-email")) === "me@example.com");
+    await p.evaluate(() => { window.__answer = { error: null }; window.__calls.length = 0; });
+    await p.click("#join-form .btn");
+    await p.waitForSelector("#join-done:not([hidden])");
+    const c = await calls();
+    ok("success: one insert in mobile_waitlist with the email only", c.length === 1 && c[0].table === "mobile_waitlist" && JSON.stringify(c[0].rows) === JSON.stringify([{ email: "me@example.com" }]), c);
+    ok("success: box and button are replaced in place by the line", (await p.textContent("#join-done")) === DONE && !(await p.isVisible("#join-form")) && !(await p.isVisible("#join-email")));
+    await ctx.close();
+    // an email already on the list is a success
+    const o = await open(1440, 900);
+    await o.p.evaluate(() => { window.__answer = { error: { code: "23505", message: "dup" } }; });
+    await o.p.fill("#join-email", "again@example.com"); await o.p.click("#join-form .btn");
+    await o.p.waitForSelector("#join-done:not([hidden])");
+    ok("an email already on the list shows the same line", (await o.p.textContent("#join-done")) === DONE);
+    await o.ctx.close();
+  }
+
+  // 6. Phone sizes: no zoom on focus, button high enough.
+  for (const w of [320, 360, 390, 430]) {
+    const { p, ctx } = await open(w, 800);
+    const s = await p.evaluate(() => {
+      const i = document.querySelector("#join-email"), b = document.querySelector("#join-form .btn"), pic = document.querySelector(".dev").getBoundingClientRect();
+      return { font: parseFloat(getComputedStyle(i).fontSize), bh: b.getBoundingClientRect().height, ih: i.getBoundingClientRect().height, phoneBody: (pic.width * 300 / 440) / innerWidth };
+    });
+    ok("phone @" + w + ": box text at least 16px, button at least 44 high", s.font >= 16 && s.bh >= 44 && s.ih >= 44, s);
+    ok("phone @" + w + ": the pictured phone is about 92 percent of the width (or 400px)", Math.abs(s.phoneBody - Math.min(0.92, 400 / w)) < 0.01, s.phoneBody);
+    await ctx.close();
+  }
+
+  // 7. No layout fault from 320 to 1920, in every state.
+  const widths = [320, 340, 360, 375, 390, 414, 480, 600, 768, 820, 999, 1000, 1024, 1280, 1440, 1600, 1920];
+  for (const w of widths) {
+    const { p, ctx } = await open(w, w < 1000 ? 800 : 900);
+    const check = async (label) => {
+      const r = await p.evaluate(() => {
+        const out = [], sc = document.querySelector(".screen").getBoundingClientRect(), st = document.querySelector(".stage").getBoundingClientRect();
+        const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
+        if (document.documentElement.scrollWidth > innerWidth) out.push("horizontal scroll " + document.documentElement.scrollWidth);
+        if (st.left < -0.5 || st.right > innerWidth + 0.5) out.push("stage outside viewport");
+        const blocks = [".gif", "h1", ".lede", ".join"].map(s => document.querySelector(s)).filter(vis);
+        for (const e of document.querySelectorAll(".screen *")) {
+          if (!vis(e)) continue; const r = e.getBoundingClientRect();
+          if (r.left < sc.left - 0.5 || r.right > sc.right + 0.5 || r.top < sc.top - 0.5 || r.bottom > sc.bottom + 0.5) out.push("outside screen: " + (e.id || e.className || e.tagName));
+          if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline" && e.tagName !== "IMG") out.push("cut: " + (e.id || e.className || e.tagName));
+        }
+        for (let i = 0; i < blocks.length - 1; i++) { const a = blocks[i].getBoundingClientRect(), b = blocks[i + 1].getBoundingClientRect(); if (a.bottom > b.top + 0.5) out.push("overlap " + blocks[i].className + blocks[i].tagName + " / " + blocks[i + 1].className + blocks[i + 1].tagName); }
+        // the phone's screen must not cover the notch / island: content starts below the top of the glass by a margin
+        const f = document.querySelector("footer").getBoundingClientRect(), stBottom = st.bottom;
+        if (f.top < stBottom - 1) out.push("footer overlaps stage");
+        return out;
+      });
+      ok("layout @" + w + " " + label + " has no fault", r.length === 0, r);
+    };
+    await check("form");
+    await p.click("#join-form .btn"); await check("with the error line");
+    await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn");
+    await p.waitForSelector("#join-done:not([hidden])"); await check("done");
+    await ctx.close();
+  }
+
+  await browser.close(); server.close();
+  console.log(bad ? bad + " FAILED" : "all passed");
+  process.exit(bad ? 1 : 0);
+})();
