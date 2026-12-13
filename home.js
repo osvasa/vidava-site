@@ -108,6 +108,10 @@
   else root.VidavaHome = api;
 
   if (root.document && root.window) {
-    init(root.document, root.window, function (u, k) { return root.window.supabase.createClient(u, k); });
+    // The sign up always goes as the anon role: this client never reads, keeps or refreshes a session, so an old log in session of this
+    // site in the browser's storage (the old page had a log in) cannot turn the insert into an authenticated one. Storage is left as it is.
+    init(root.document, root.window, function (u, k) {
+      return root.window.supabase.createClient(u, k, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+    });
   }
 })(typeof window !== "undefined" ? window : this);
