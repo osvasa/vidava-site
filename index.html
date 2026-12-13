@@ -78,21 +78,33 @@
   .stage { --pw: max(218px, min(92vw, 400px, calc((var(--vh) - var(--fh)) / 2.27))); height: calc(var(--pw) * 2.27); margin: 0 auto; }
   .dev { left: 50%; top: 0; width: calc(var(--pw) * 1.4667); transform: translateX(-50%); }
   .screen { left: calc(50% - var(--pw) * 0.45); top: calc(var(--pw) * 0.11); width: calc(var(--pw) * 0.9067); height: calc(var(--pw) * 1.89); border-radius: calc(var(--pw) * 0.11); }
-  .gif { width: 46cqw; margin-top: 24cqw; }
+  .screen { padding-top: calc(var(--pw) * 0.1067); }
+  .group { display: flex; flex-direction: column; align-items: center; width: 100%; margin: auto 0; }
+  .gif { width: 46cqw; margin-top: 0; }
   h1 { font-size: max(7.4cqw, 17px); margin-top: 6cqw; }
   .lede { font-size: max(4.6cqw, 14px); width: 86cqw; margin-top: 3.5cqw; }
-  .join { margin-top: auto; padding-bottom: 8cqw; width: 91cqw; }
+  .join { margin-top: 0; padding-bottom: 8cqw; width: 91cqw; }
   .join form { flex-direction: column; width: 100%; gap: 2.9cqw; }
   .email { width: 100%; height: max(14.9cqw, 44px); border-radius: 5.5cqw; font-size: max(4.6cqw, 16px); padding: 0 12px; }
   .btn { width: 100%; height: max(15.7cqw, 44px); font-size: max(4.6cqw, 16px); }
   .error { font-size: max(3.8cqw, 14px); margin-top: 2cqw; }
   .done { font-size: max(4.6cqw, 16px); padding: 0 6cqw; width: 100%; }
 
+  /* PHONE footer: smaller text, the smallest box that holds it; the height it frees goes to the picture. */
+  @media (max-width: 999.98px) {
+    :root { --fh: 38px; }
+    footer { padding: 4px 12px 0; }
+    .f-links { gap: 0 16px; flex-wrap: nowrap; }
+    .f-links a { font-size: 12px; line-height: 15px; }
+    .f-copyright { margin-top: 3px; font-size: 11px; line-height: 14px; white-space: nowrap; }
+  }
+
   /* COMPUTER: the pictured laptop, as wide as lets the page fit (at least 900 px, at most the window), centered on the black ground. */
   @media (min-width: 1000px) {
     .stage { --pw: 0; width: max(900px, min(100%, calc((var(--vh) - var(--fh)) / 0.5469))); height: auto; aspect-ratio: 1536 / 840; }
     .dev { left: 0; top: 0; width: 100%; transform: none; }
-    .screen { left: 19.79cqw; top: 5.47cqw; width: 60.48cqw; height: 37.3cqw; border-radius: 0; }
+    .screen { left: 19.79cqw; top: 5.47cqw; width: 60.48cqw; height: 37.3cqw; border-radius: 0; padding-top: 0; }
+    .group { display: contents; }
     .gif { width: 20.9cqw; margin-top: 13.07cqw; }
     h1 { font-size: max(4.25cqw, 28px); margin-top: 5.64cqw; }
     .lede { font-size: max(1.86cqw, 14px); width: max(33.2cqw, 300px); margin-top: 2.06cqw; }
@@ -114,9 +126,11 @@
       <img class="dev" src="/img/device-phone.webp" alt="" width="440" height="681"/>
     </picture>
     <div class="screen">
+      <div class="group">
       <img class="gif" src="/vidava-logo-animated.gif" alt="VIDAVA" width="640" height="360"/>
       <h1>AI. at Your Checkout</h1>
       <p class="lede"><img class="wm" src="/vidava-wordmark-white.png" alt="VIDAVA"/> selects which of your cards to pay with. It analyzes rewards, interest, perks and balances, so you <b>pay less</b> and <b>earn more.</b></p>
+      </div>
       <div class="join">
         <form id="join-form" novalidate>
           <input class="email" id="join-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="you@email.com" aria-label="Email" aria-describedby="join-error"/>

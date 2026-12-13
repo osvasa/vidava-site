@@ -216,6 +216,37 @@ const DONE = "You are on the list. You will hear from us before anyone else.";
     await ctx.close();
   }
 
+  // 9. Phone layout corrections: the group (logo, headline, sentence) is centered in the free space of the pictured screen, the footer is small.
+  for (const [w, h] of [[390, 664], [430, 740], [375, 553], [320, 568]]) {
+    for (const state of ["form", "done"]) {
+      const { p, ctx } = await open(w, h);
+      if (state === "done") { await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn"); await p.waitForSelector("#join-done:not([hidden])"); }
+      const m = await p.evaluate(state => {
+        const q = s => document.querySelector(s), R = e => e.getBoundingClientRect();
+        const dev = R(q(".dev")), island = dev.top + dev.height * 65 / 681; // the bottom of the camera island in the picture
+        const below = state === "done" ? R(q("#join-done")).top : R(q(".join")).top;
+        const f = s => parseFloat(getComputedStyle(q(s)).fontSize);
+        return { above: R(q(".gif")).top - island, below: below - R(q(".lede")).bottom,
+          link: f(".f-links a"), copy: f(".f-copyright"), linkH: R(q(".f-links")).height, copyH: R(q(".f-copyright")).height, fh: R(q("footer")).height };
+      }, state);
+      ok("phone @" + w + "x" + h + " " + state + ": group centered (space above " + m.above.toFixed(1) + ", below " + m.below.toFixed(1) + ")", Math.abs(m.above - m.below) <= 4 && m.above > 0, m);
+      ok("phone @" + w + "x" + h + " " + state + ": footer links 12 px, copyright 11 px, one line each", m.link === 12 && m.copy === 11 && m.linkH <= 16 && m.copyH <= 15, m);
+      await ctx.close();
+    }
+  }
+
+  // 10. The laptop layout at 1440x800 measures exactly as in commit 23e9e75 (x, y, width, height).
+  {
+    const WANT = {"stage":[39.8,0,1360.4,744],"screen":[309,74.4,822.8,507.4],"gif":[634.4,182,172,47.8],"h1":[551.3,276.2,338.2,38.5],"lede":[570.4,331.5,300,91.8],"email":[538.4,467.1,200,40],"btn":[745.5,467.1,156.9,40],"footer":[0,744,1440,56],"links":[12,750,1416,17],"copy":[12,775,1416,16],"a1":[574.5,750,92.7,17],"fonts":["14px","13px","34.9669px","15.3032px","16px"]};
+    const SEL = { stage: ".stage", screen: ".screen", gif: ".gif", h1: "h1", lede: ".lede", email: "#join-email", btn: "#join-form .btn", footer: "footer", links: ".f-links", copy: ".f-copyright", a1: ".f-links a" };
+    const { p, ctx } = await open(1440, 800);
+    const got = await p.evaluate(SEL => { const r = {}; for (const k in SEL) { const b = document.querySelector(SEL[k]).getBoundingClientRect(); r[k] = [b.x, b.y, b.width, b.height].map(v => Math.round(v * 10) / 10); }
+      const fs = e => getComputedStyle(document.querySelector(e)).fontSize; r.fonts = [fs(".f-links a"), fs(".f-copyright"), fs("h1"), fs(".lede"), fs("#join-email")]; return r; }, SEL);
+    const diff = Object.keys(WANT).filter(k => JSON.stringify(WANT[k]) !== JSON.stringify(got[k]));
+    ok("laptop @1440x800 is exactly as in 23e9e75 (stage, screen, logo, headline, sentence, box, button, footer)", diff.length === 0, diff.map(k => [k, WANT[k], got[k]]));
+    await ctx.close();
+  }
+
   await browser.close(); server.close();
   console.log(bad ? bad + " FAILED" : "all passed");
   process.exit(bad ? 1 : 0);
