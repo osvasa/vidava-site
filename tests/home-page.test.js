@@ -15,7 +15,7 @@ window.__calls = [];
 window.__answer = { error: null };
 window.supabase = { createClient: function () { return { from: function (t) { return { insert: function (rows) { return { select: function () {
   window.__calls.push({ table: t, rows: rows });
-  var a = window.__answer;
+  var a = window.__queue && window.__queue.length ? window.__queue.shift() : window.__answer;
   return a.reject ? Promise.reject(new Error("offline")) : Promise.resolve({ data: [{}], error: a.error });
 } }; } }; } }; } };`;
 
@@ -27,8 +27,8 @@ const DONE = "Request received. Your invitation will arrive by email.";
   ok("store table is empty", Object.keys(home.STORE_LINKS).length === 0);
   const CH = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120 Safari/537.36";
   const SA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1";
-  ok("no browser gets a store link today", [CH, SA, "Firefox/120", "Edg/120", ""].every(u => home.storeLinkFor(u) === null));
-  ok("browser families", home.detectBrowser(CH) === "chrome" && home.detectBrowser(SA) === "safari" && home.detectBrowser("Mozilla Firefox/120.0") === "firefox");
+  ok("no browser gets a store link today", [CH, SA, "Firefox/120", "Edg/120", ""].every(u => home.storeLinkFor(u, 0) === null && home.storeLinkFor(u, 5) === null));
+  ok("browser families (the full list of real user agents is in tests/detector.test.js)", home.detectBrowser(CH, 0) === "chrome" && home.detectBrowser(SA, 5) === "ios" && home.detectBrowser("Mozilla/5.0 (Windows NT 10.0; rv:120.0) Gecko/20100101 Firefox/120.0", 0) === "firefox");
   home.STORE_LINKS.chrome = "https://example.test/x";
   ok("a filled entry gives that browser its link", home.storeLinkFor(CH) === "https://example.test/x" && home.storeLinkFor(SA) === null);
   delete home.STORE_LINKS.chrome;
@@ -131,6 +131,36 @@ const DONE = "Request received. Your invitation will arrive by email.";
     await o.p.waitForSelector("#join-done:not([hidden])");
     ok("an email already on the list shows the same line", (await o.p.textContent("#join-done")) === DONE);
     await o.ctx.close();
+  }
+
+  // 5b. signup_from: not sent until Oscar says the column exists; when switched on, sent with the detected value; never breaks a sign up.
+  {
+    const IPHONE_CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/123.0.6312.52 Mobile/15E148 Safari/604.1";
+    ok("the switch is off in the shipped code", home.CONFIG.sendSignupFrom === false);
+    const o = await open(1440, 900, IPHONE_CHROME);
+    await o.p.fill("#join-email", "me@example.com"); await o.p.click("#join-form .btn"); await o.p.waitForSelector("#join-done:not([hidden])");
+    const c0 = await o.p.evaluate(() => window.__calls);
+    ok("switch off: Chrome on an iPhone sends the email alone", c0.length === 1 && JSON.stringify(c0[0].rows) === JSON.stringify([{ email: "me@example.com" }]), c0);
+    await o.ctx.close();
+    const n = await open(1440, 900, IPHONE_CHROME);
+    await n.p.evaluate(() => { window.VidavaHome.CONFIG.sendSignupFrom = true; });
+    await n.p.fill("#join-email", "me@example.com"); await n.p.click("#join-form .btn"); await n.p.waitForSelector("#join-done:not([hidden])");
+    const c1 = await n.p.evaluate(() => window.__calls);
+    ok("switch on: Chrome on an iPhone sends { email, signup_from: ios }", c1.length === 1 && JSON.stringify(c1[0].rows) === JSON.stringify([{ email: "me@example.com", signup_from: "ios" }]), c1);
+    await n.ctx.close();
+    const m = await open(1440, 900, "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.6312.99 Mobile Safari/537.36");
+    await m.p.evaluate(() => { window.VidavaHome.CONFIG.sendSignupFrom = true; window.__queue = [{ error: { code: "PGRST204", message: "Could not find the 'signup_from' column" } }]; });
+    await m.p.fill("#join-email", "me@example.com"); await m.p.click("#join-form .btn"); await m.p.waitForSelector("#join-done:not([hidden])");
+    const c2 = await m.p.evaluate(() => window.__calls);
+    ok("switch on, column missing: the page tries once more with the email alone and the person is on the list",
+      c2.length === 2 && JSON.stringify(c2[0].rows) === JSON.stringify([{ email: "me@example.com", signup_from: "android" }]) && JSON.stringify(c2[1].rows) === JSON.stringify([{ email: "me@example.com" }]), c2);
+    await m.ctx.close();
+    const r = await open(1440, 900);
+    await r.p.evaluate(() => { window.VidavaHome.CONFIG.sendSignupFrom = true; window.__answer = { error: { code: "XX", message: "boom" } }; });
+    await r.p.fill("#join-email", "me@example.com"); await r.p.click("#join-form .btn"); await r.p.waitForFunction(() => !document.querySelector("#join-error").hidden);
+    const c3 = await r.p.evaluate(() => window.__calls);
+    ok("switch on, any other error: one try, the failed line, no second try", c3.length === 1 && (await r.p.textContent("#join-error")) === home.WORDS.failed, c3);
+    await r.ctx.close();
   }
 
   // 6. Phone sizes: no zoom on focus, button high enough.

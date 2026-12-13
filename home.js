@@ -2,10 +2,20 @@
 (function (root) {
   "use strict";
 
-  // One small table, empty today. When a store address is known for a browser, add it here
-  // (key: the family name that detectBrowser returns) and that browser gets a yellow
-  // "Get started" link instead of the email box. Nothing else reads it.
+  // The seven places a person can sign up from. The device decides before the browser:
+  //   ios      any browser on an iPhone or iPad (an iPad that presents itself as a Mac included)
+  //   android  any browser on Android
+  //   chrome, firefox, edge, safari   these four on a computer only
+  //   other    anything else
+  var KEYS = ["ios", "android", "chrome", "firefox", "edge", "safari", "other"];
+
+  // One small table, empty today. When a store address is known for one of the seven keys, add it here and
+  // that person gets a yellow "Get started" link instead of the email box. Nothing else reads it.
   var STORE_LINKS = {};
+
+  // The column mobile_waitlist.signup_from does not exist until Oscar applies the migration and says so. Until then the page
+  // sends the email alone, so a sign up can never fail on a missing column. After he says so, this one value becomes true.
+  var CONFIG = { sendSignupFrom: false };
 
   var WORDS = {
     invalid: "Enter a valid email address.",
@@ -19,26 +29,40 @@
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
   }
 
-  function detectBrowser(ua) {
+  // touchPoints is navigator.maxTouchPoints: an iPad that presents itself as a Mac has more than 1, a real Mac has 0.
+  function detectBrowser(ua, touchPoints) {
     ua = String(ua || "");
-    if (/Firefox|FxiOS/i.test(ua)) return "firefox";
-    if (/Edg|EdgiOS|EdgA/i.test(ua)) return "edge";
-    if (/CriOS|Chrome|Chromium/i.test(ua)) return "chrome";
-    if (/Safari/i.test(ua)) return "safari";
+    if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && Number(touchPoints) > 1)) return "ios";
+    if (/Android/i.test(ua)) return "android";
+    if (/Edg\//.test(ua)) return "edge";
+    if (/Firefox\//.test(ua)) return "firefox";
+    if (/OPR\/|Opera/.test(ua)) return "other";
+    if (/Chrome\/|Chromium\//.test(ua)) return "chrome";
+    if (/Safari\//.test(ua) && /Version\//.test(ua)) return "safari";
     return "other";
   }
 
-  function storeLinkFor(ua) {
-    var link = STORE_LINKS[detectBrowser(ua)];
+  function storeLinkFor(ua, touchPoints) {
+    var link = STORE_LINKS[detectBrowser(ua, touchPoints)];
     return typeof link === "string" && link ? link : null;
   }
 
   // Same table and same call as the old page. A repeated email is already on the list, so it is a success.
-  function submitEmail(client, email) {
-    return client.from("mobile_waitlist").insert([{ email: String(email).trim() }]).select().then(function (res) {
-      if (res && res.error && res.error.code !== "23505") return { ok: false };
-      return { ok: true };
-    }, function () { return { ok: false }; });
+  // With CONFIG.sendSignupFrom on, the row also carries signup_from; if the database then says the column is unknown
+  // (PostgREST PGRST204, Postgres 42703), the same email is sent once more alone, so a sign up never fails on it.
+  function insertRow(client, row) {
+    return client.from("mobile_waitlist").insert([row]).select();
+  }
+  function submitEmail(client, email, signupFrom) {
+    var clean = String(email).trim();
+    var withFrom = CONFIG.sendSignupFrom && KEYS.indexOf(signupFrom) >= 0;
+    function done(res) { return !(res && res.error && res.error.code !== "23505"); }
+    return insertRow(client, withFrom ? { email: clean, signup_from: signupFrom } : { email: clean }).then(function (res) {
+      if (withFrom && res && res.error && (res.error.code === "PGRST204" || res.error.code === "42703")) {
+        return insertRow(client, { email: clean }).then(function (r2) { return { ok: done(r2) }; });
+      }
+      return { ok: done(res) };
+    }).then(function (r) { return r; }, function () { return { ok: false }; });
   }
 
   function init(doc, win, makeClient) {
@@ -49,7 +73,7 @@
     var store = doc.getElementById("join-store");
     var client = null;
 
-    var link = storeLinkFor(win.navigator.userAgent);
+    var link = storeLinkFor(win.navigator.userAgent, win.navigator.maxTouchPoints);
     if (link) {
       store.href = link;
       store.hidden = false;
@@ -66,7 +90,7 @@
       show("");
       try { if (!client) client = makeClient(SUPA_URL, SUPA_KEY); } catch (err) { show(WORDS.failed); return; }
       form.setAttribute("aria-busy", "true");
-      submitEmail(client, email).then(function (r) {
+      submitEmail(client, email, detectBrowser(win.navigator.userAgent, win.navigator.maxTouchPoints)).then(function (r) {
         form.removeAttribute("aria-busy");
         if (!r.ok) { show(WORDS.failed); return; }
         form.hidden = true;
@@ -76,7 +100,7 @@
     input.addEventListener("input", function () { if (!error.hidden) show(""); });
   }
 
-  var api = { STORE_LINKS: STORE_LINKS, WORDS: WORDS, isValidEmail: isValidEmail, detectBrowser: detectBrowser, storeLinkFor: storeLinkFor, submitEmail: submitEmail, init: init };
+  var api = { KEYS: KEYS, CONFIG: CONFIG, STORE_LINKS: STORE_LINKS, WORDS: WORDS, isValidEmail: isValidEmail, detectBrowser: detectBrowser, storeLinkFor: storeLinkFor, submitEmail: submitEmail, init: init };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.VidavaHome = api;
 
