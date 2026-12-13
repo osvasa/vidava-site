@@ -335,18 +335,19 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
     ok("share.png is a PNG of 1200 x 630, RGB with no transparency, under 300 KB", png.subarray(1, 4).toString() === "PNG" && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630 && png[24] === 8 && png[25] === 2 && !chunks.includes("tRNS") && png.length < 300 * 1024, [png.readUInt32BE(16), png.readUInt32BE(20), png[25], png.length]);
     const buf = "data:image/png;base64," + png.toString("base64");
     const m = await p.evaluate(async src => { const img = new Image(); img.src = src; await img.decode(); const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
-      const d = x.getImageData(0, 0, c.width, c.height).data, g = [11, 11, 15], rows = [], W = c.width, H = c.height; let ground = true;
+      const d = x.getImageData(0, 0, c.width, c.height).data, g = [11, 11, 15], W = c.width, H = c.height; let ground = true;
       for (const [px, py] of [[0, 0], [1199, 0], [0, 629], [1199, 629], [600, 5]]) { const i = (py * W + px) * 4; if (d[i] !== g[0] || d[i + 1] !== g[1] || d[i + 2] !== g[2]) ground = false; }
-      for (let y = 0; y < H; y++) { let l = -1, r = -1; for (let xx = 0; xx < W; xx++) { const i = (y * W + xx) * 4; if (Math.abs(d[i] - g[0]) > 6 || Math.abs(d[i + 1] - g[1]) > 6 || Math.abs(d[i + 2] - g[2]) > 6) { if (l < 0) l = xx; r = xx; } } rows.push([l, r]); }
-      const ys = rows.map((r, y) => r[0] >= 0 ? y : -1).filter(y => y >= 0); const bands = []; let s0 = ys[0], prev = ys[0];
-      for (const y of ys.slice(1)) { if (y > prev + 30) { bands.push([s0, prev]); s0 = y; } prev = y; } bands.push([s0, prev]); // rows of bars are one part; only the 64 px gap splits mark and word
-      const ext = b => { let l = 9999, r = -1; for (let y = b[0]; y <= b[1]; y++) { if (rows[y][0] >= 0) { l = Math.min(l, rows[y][0]); r = Math.max(r, rows[y][1]); } } return [l, r]; };
-      return { ground, bands, mark: ext(bands[0]), word: ext(bands[bands.length - 1]), W, H }; }, buf);
-    const mk = m.mark, wd = m.word, top = m.bands[0][0], bot = m.bands[m.bands.length - 1][1];
-    ok("share.png: ground #0B0B0F, two parts (mark and word)", m.ground && m.bands.length === 2, m.bands);
-    ok("share.png: mark and word are 462 wide (+-1) and their left and right edges line up (+-1)", Math.abs(mk[1] - mk[0] + 1 - 462) <= 1 && Math.abs(wd[1] - wd[0] + 1 - 462) <= 1 && Math.abs(mk[0] - wd[0]) <= 1 && Math.abs(mk[1] - wd[1]) <= 1, [mk, wd]);
-    ok("share.png: the word is 64 px under the mark (+-2)", Math.abs(m.bands[1][0] - m.bands[0][1] - 1 - 64) <= 2, m.bands);
-    ok("share.png: the pair is centered in both directions (+-2)", Math.abs((mk[0] + mk[1]) / 2 - 599.5) <= 2 && Math.abs((top + bot) / 2 - 314.5) <= 2, [mk, top, bot]);
+      // the mark: what is clearly not ground; then every pixel outside its box (2 px margin) must be exactly the ground
+      let l = W, r = -1, t = H, b = -1;
+      for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) { const i = (y * W + xx) * 4; if (Math.abs(d[i] - g[0]) > 6 || Math.abs(d[i + 1] - g[1]) > 6 || Math.abs(d[i + 2] - g[2]) > 6) { if (xx < l) l = xx; if (xx > r) r = xx; if (y < t) t = y; if (y > b) b = y; } }
+      let outside = 0, rowsWithInk = 0, gap = 0, maxGap = 0;
+      for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) { if (xx >= l - 2 && xx <= r + 2 && y >= t - 2 && y <= b + 2) continue; const i = (y * W + xx) * 4; if (d[i] !== g[0] || d[i + 1] !== g[1] || d[i + 2] !== g[2]) outside++; }
+      for (let y = t; y <= b; y++) { let ink = false; for (let xx = l; xx <= r; xx++) { const i = (y * W + xx) * 4; if (Math.abs(d[i] - g[0]) > 6 || Math.abs(d[i + 1] - g[1]) > 6 || Math.abs(d[i + 2] - g[2]) > 6) { ink = true; break; } } if (ink) { rowsWithInk++; gap = 0; } else { gap++; maxGap = Math.max(maxGap, gap); } }
+      return { ground, l, r, t, b, outside, maxGap, W, H }; }, buf);
+    ok("share.png: ground #0B0B0F in the corners and at the top", m.ground, m);
+    ok("share.png: the mark is 520 px wide (+-1)", Math.abs(m.r - m.l + 1 - 520) <= 1, [m.l, m.r]);
+    ok("share.png: the mark is centered in both directions (+-2)", Math.abs((m.l + m.r) / 2 - 599.5) <= 2 && Math.abs((m.t + m.b) / 2 - 314.5) <= 2, m);
+    ok("share.png: nothing is drawn outside the mark (every pixel around it is exactly the ground) and there is no second part (no word)", m.outside === 0 && m.maxGap < 30, [m.outside, m.maxGap]);
     }
     await ctx.close();
     // On a device whose main pointer is touch, the box text stays 16 px on the laptop layout.
