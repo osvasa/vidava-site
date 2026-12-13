@@ -47,11 +47,11 @@
     return typeof link === "string" && link ? link : null;
   }
 
-  // Same table and same call as the old page. A repeated email is already on the list, so it is a success.
+  // Insert only, never asking for the row back: the table has an insert policy for anon and no select policy, so a select refuses the whole insert. A repeated email is already on the list, so it is a success.
   // With CONFIG.sendSignupFrom on, the row also carries signup_from; if the database then says the column is unknown
   // (PostgREST PGRST204, Postgres 42703), the same email is sent once more alone, so a sign up never fails on it.
   function insertRow(client, row) {
-    return client.from("mobile_waitlist").insert([row]).select();
+    return client.from("mobile_waitlist").insert([row]);
   }
   function submitEmail(client, email, signupFrom) {
     var clean = String(email).trim().toLowerCase();
