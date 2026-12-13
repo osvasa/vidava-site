@@ -128,7 +128,7 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
     await p.click("#join-form .btn");
     await p.waitForSelector("#join-done:not([hidden])");
     const c = await calls();
-    ok("success: one insert in mobile_waitlist with the email only", c.length === 1 && c[0].table === "mobile_waitlist" && JSON.stringify(c[0].rows) === JSON.stringify([{ email: "me@example.com" }]), c);
+    ok("success: one insert in mobile_waitlist with the email and signup_from (chrome in this test browser)", c.length === 1 && c[0].table === "mobile_waitlist" && JSON.stringify(c[0].rows) === JSON.stringify([{ email: "me@example.com", signup_from: "chrome" }]), c);
     ok("success: box and button are replaced in place by the line", (await p.textContent("#join-done")) === DONE && !(await p.isVisible("#join-form")) && !(await p.isVisible("#join-email")));
     await ctx.close();
     // an email already on the list: its own line, in place of the form
@@ -141,21 +141,21 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
     const l = await open(1440, 900);
     await l.p.fill("#join-email", "  Me.Name+Tag@Example.COM "); await l.p.click("#join-form .btn"); await l.p.waitForSelector("#join-done:not([hidden])", { timeout: 2000 }).catch(() => {});
     const lc = await l.p.evaluate(() => window.__calls);
-    ok("the email is sent trimmed and in lowercase", lc.length === 1 && JSON.stringify(lc[0].rows) === JSON.stringify([{ email: "me.name+tag@example.com" }]), lc);
+    ok("the email is sent trimmed and in lowercase", lc.length === 1 && JSON.stringify(lc[0].rows) === JSON.stringify([{ email: "me.name+tag@example.com", signup_from: "chrome" }]), lc);
     ok("the insert never asks for the row back (select is not called)", (await l.p.evaluate(() => window.__selectCalled)) === false);
     ok("a new email shows the received line, not the repeated one", (await l.p.textContent("#join-done")) === DONE && !(await l.p.isVisible("#join-again")));
     await l.ctx.close();
     await o.ctx.close();
   }
 
-  // 5b. signup_from: not sent until Oscar says the column exists; when switched on, sent with the detected value; never breaks a sign up.
+  // 5b. signup_from: the column is applied (Oscar, 2026-12-13), so the switch is on in the shipped code; every sign up carries the detected value; the retry without it stays.
   {
     const IPHONE_CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/123.0.6312.52 Mobile/15E148 Safari/604.1";
-    ok("the switch is off in the shipped code", home.CONFIG.sendSignupFrom === false);
+    ok("the switch is on in the shipped code", home.CONFIG.sendSignupFrom === true);
     const o = await open(1440, 900, IPHONE_CHROME);
     await o.p.fill("#join-email", "me@example.com"); await o.p.click("#join-form .btn"); await o.p.waitForSelector("#join-done:not([hidden])");
     const c0 = await o.p.evaluate(() => window.__calls);
-    ok("switch off: Chrome on an iPhone sends the email alone", c0.length === 1 && JSON.stringify(c0[0].rows) === JSON.stringify([{ email: "me@example.com" }]), c0);
+    ok("shipped code, no change of the switch: Chrome on an iPhone sends { email, signup_from: ios }", c0.length === 1 && JSON.stringify(c0[0].rows) === JSON.stringify([{ email: "me@example.com", signup_from: "ios" }]), c0);
     await o.ctx.close();
     const n = await open(1440, 900, IPHONE_CHROME);
     await n.p.evaluate(() => { window.VidavaHome.CONFIG.sendSignupFrom = true; });
@@ -163,6 +163,30 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
     const c1 = await n.p.evaluate(() => window.__calls);
     ok("switch on: Chrome on an iPhone sends { email, signup_from: ios }", c1.length === 1 && JSON.stringify(c1[0].rows) === JSON.stringify([{ email: "me@example.com", signup_from: "ios" }]), c1);
     await n.ctx.close();
+    // each of the seven values is sent for its device, with the shipped switch and select never called
+    const SEVEN = {
+      ios: IPHONE_CHROME,
+      android: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.6312.99 Mobile Safari/537.36",
+      chrome: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+      firefox: "Mozilla/5.0 (X11; Linux x86_64; rv:124.0) Gecko/20100101 Firefox/124.0",
+      edge: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36 Edg/123.0.2420.65",
+      safari: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
+      other: "SomeUnknownClient/1.0"
+    };
+    for (const key of Object.keys(SEVEN)) {
+      const v = await open(1440, 900, SEVEN[key]);
+      await v.p.fill("#join-email", "Seven@Example.com"); await v.p.click("#join-form .btn"); await v.p.waitForSelector("#join-done:not([hidden])", { timeout: 3000 }).catch(() => {});
+      const cv = await v.p.evaluate(() => ({ calls: window.__calls, sel: window.__selectCalled }));
+      ok("each device sends its own value: " + key, cv.calls.length === 1 && JSON.stringify(cv.calls[0].rows) === JSON.stringify([{ email: "seven@example.com", signup_from: key }]) && cv.sel === false, cv);
+      await v.ctx.close();
+    }
+    // a repeated email with signup_from still shows its own line and is not retried
+    const rp = await open(1440, 900, IPHONE_CHROME);
+    await rp.p.evaluate(() => { window.__answer = { error: { code: "23505", message: "dup" } }; });
+    await rp.p.fill("#join-email", "me@example.com"); await rp.p.click("#join-form .btn"); await rp.p.waitForSelector("#join-again:not([hidden])", { timeout: 3000 }).catch(() => {});
+    const cr = await rp.p.evaluate(() => window.__calls);
+    ok("switch on, repeated email: the repeated line, one try only", cr.length === 1 && (await rp.p.textContent("#join-again").catch(() => "")) === AGAIN && !(await rp.p.isVisible("#join-done")), cr);
+    await rp.ctx.close();
     const m = await open(1440, 900, "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.6312.99 Mobile Safari/537.36");
     await m.p.evaluate(() => { window.VidavaHome.CONFIG.sendSignupFrom = true; window.__queue = [{ error: { code: "PGRST204", message: "Could not find the 'signup_from' column" } }]; });
     await m.p.fill("#join-email", "me@example.com"); await m.p.click("#join-form .btn"); await m.p.waitForSelector("#join-done:not([hidden])");
