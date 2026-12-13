@@ -350,8 +350,9 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
       for (let y = t; y <= b; y++) { let ink = false; for (let xx = l; xx <= r; xx++) { const i = (y * W + xx) * 4; if (Math.abs(d[i] - g[0]) > 6 || Math.abs(d[i + 1] - g[1]) > 6 || Math.abs(d[i + 2] - g[2]) > 6) { ink = true; break; } } if (ink) { rowsWithInk++; gap = 0; } else { gap++; maxGap = Math.max(maxGap, gap); } }
       return { ground, l, r, t, b, outside, maxGap, W, H }; }, buf);
     ok("share.png: ground #0B0B0F in the corners and at the top", m.ground, m);
-    ok("share.png: the mark is 520 px wide (+-1)", Math.abs(m.r - m.l + 1 - 520) <= 1, [m.l, m.r]);
+    ok("share.png: the mark is 400 px wide (+-1)", Math.abs(m.r - m.l + 1 - 400) <= 1, [m.l, m.r]);
     ok("share.png: the mark is centered in both directions (+-2)", Math.abs((m.l + m.r) / 2 - 599.5) <= 2 && Math.abs((m.t + m.b) / 2 - 314.5) <= 2, m);
+    ok("share.png: the mark lies inside the central 630 by 630 square, with at least 100 px of ground on its left and right", m.l >= 285 && m.r <= 914 && m.t >= 0 && m.b <= 629 && m.l >= 100 && (m.W - 1 - m.r) >= 100, m);
     ok("share.png: nothing is drawn outside the mark (every pixel around it is exactly the ground) and there is no second part (no word)", m.outside === 0 && m.maxGap < 30, [m.outside, m.maxGap]);
     }
     await ctx.close();
