@@ -20,7 +20,7 @@ window.supabase = { createClient: function () { return { from: function (t) { re
 } }; } }; } }; } };`;
 
 const SENTENCE = "VIDAVA selects which of your cards to pay with. It analyzes rewards, interest, perks and balances, so you pay less and earn more.";
-const DONE = "You are on the list. You will hear from us before anyone else.";
+const DONE = "Request received. Your invitation will arrive by email.";
 
 (async () => {
   // 1. The store table is empty, and a filled one would work.
@@ -92,9 +92,9 @@ const DONE = "You are on the list. You will hear from us before anyone else.";
     ok("sentence gray C9C9CD, bold white" + tag, t.ledeColor === "rgb(201, 201, 205)" && t.boldColor === "rgb(255, 255, 255)");
     ok("moving logo is the repository gif" + tag, t.gif === "/vidava-logo-animated.gif");
     ok("box: placeholder, surface 17171C, white border at 70 percent" + tag, t.ph === "you@email.com" && t.inBg === "rgb(23, 23, 28)" && t.inBorder === "rgba(255, 255, 255, 0.7)", [t.inBg, t.inBorder]);
-    ok("button: words, FBD65B, 1A1500, fully round" + tag, t.btn === "Get early access" && t.btnBg === "rgb(251, 214, 91)" && t.btnFg === "rgb(26, 21, 0)" && parseFloat(t.btnRadius) >= 100, t);
+    ok("button: words, FBD65B, 1A1500, fully round" + tag, t.btn === "Request early access" && t.btnBg === "rgb(251, 214, 91)" && t.btnFg === "rgb(26, 21, 0)" && parseFloat(t.btnRadius) >= 100, t);
     ok("footer links and line" + tag, JSON.stringify(t.links) === JSON.stringify([["Privacy Policy", "/privacy-policy"], ["Terms of Use", "/terms"], ["Contact Us", "/contact"]]) && t.copy === "© " + new Date().getFullYear() + " VIDAVA, Inc. All rights reserved.", t.copy);
-    ok("nothing else is visible on the page" + tag, t.visible === ("AI. at Your Checkout " + SENTENCE.replace("VIDAVA ", " ") + " Get early access Privacy Policy Terms of Use Contact Us © " + new Date().getFullYear() + " VIDAVA, Inc. All rights reserved.").replace(/\s+/g, " "), t.visible);
+    ok("nothing else is visible on the page" + tag, t.visible === ("AI. at Your Checkout " + SENTENCE.replace("VIDAVA ", " ") + " Request early access Privacy Policy Terms of Use Contact Us © " + new Date().getFullYear() + " VIDAVA, Inc. All rights reserved.").replace(/\s+/g, " "), t.visible);
     ok("done line and store link start hidden" + tag, t.doneHidden && t.storeHidden);
     await ctx.close();
   }
@@ -194,6 +194,8 @@ const DONE = "You are on the list. You will hear from us before anyone else.";
         if (R(ft).bottom > innerHeight + 0.5) out.push("footer below the window");
         if (R(h1).height > parseFloat(getComputedStyle(h1).lineHeight) * 1.2) out.push("headline on more than one line");
         const inp = q("#join-email"), btn = q("#join-form .btn");
+        if (!btn.closest("form").hidden) { const rg = document.createRange(); rg.selectNodeContents(btn); const tr = rg.getClientRects(); const bw = R(btn).width;
+          if (tr.length !== 1 || tr[0].width > bw - 8) out.push("button text not on one line inside the button: " + tr.length + " lines, text " + (tr[0] && tr[0].width) + " in " + bw); }
         if (parseFloat(getComputedStyle(inp).fontSize) < 16) out.push("box text under 16 px");
         if (innerWidth < 1000 && !q("#join-form").hidden && (R(inp).height < 44 || R(btn).height < 44)) out.push("box or button under 44 px: " + R(inp).height + " " + R(btn).height);
         for (const e of document.querySelectorAll(".screen *")) {
@@ -242,8 +244,12 @@ const DONE = "You are on the list. You will hear from us before anyone else.";
     const { p, ctx } = await open(1440, 800);
     const got = await p.evaluate(SEL => { const r = {}; for (const k in SEL) { const b = document.querySelector(SEL[k]).getBoundingClientRect(); r[k] = [b.x, b.y, b.width, b.height].map(v => Math.round(v * 10) / 10); }
       const fs = e => getComputedStyle(document.querySelector(e)).fontSize; r.fonts = [fs(".f-links a"), fs(".f-copyright"), fs("h1"), fs(".lede"), fs("#join-email")]; return r; }, SEL);
-    const diff = Object.keys(WANT).filter(k => JSON.stringify(WANT[k]) !== JSON.stringify(got[k]));
-    ok("laptop @1440x800 is exactly as in 23e9e75 (stage, screen, logo, headline, sentence, box, button, footer)", diff.length === 0, diff.map(k => [k, WANT[k], got[k]]));
+    // The button words are longer now (Request early access), so the button is wider and the pair stays centered: the box and the button
+    // keep their y and height, the box keeps its width, and the center of the pair is where it was. Everything else is exactly as in 23e9e75.
+    const diff = Object.keys(WANT).filter(k => k !== "email" && k !== "btn" && JSON.stringify(WANT[k]) !== JSON.stringify(got[k]));
+    const cen = r => (r.email[0] + r.btn[0] + r.btn[2]) / 2;
+    const pairOk = got.email[1] === WANT.email[1] && got.email[3] === WANT.email[3] && got.email[2] === WANT.email[2] && got.btn[1] === WANT.btn[1] && got.btn[3] === WANT.btn[3] && Math.abs(cen(got) - cen(WANT)) < 0.2 && got.btn[2] >= WANT.btn[2];
+    ok("laptop @1440x800 is as in 23e9e75 (stage, screen, logo, headline, sentence, footer exactly; box and button keep y, height and the pair's center)", diff.length === 0 && pairOk, [diff.map(k => [k, WANT[k], got[k]]), got.email, got.btn]);
     await ctx.close();
   }
 
