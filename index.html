@@ -4,6 +4,17 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>VIDAVA</title>
+<meta name="description" content="AI. at Your Checkout"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="VIDAVA"/>
+<meta property="og:title" content="VIDAVA"/>
+<meta property="og:description" content="AI. at Your Checkout"/>
+<meta property="og:url" content="https://www.vidava.app/"/>
+<meta property="og:image" content="https://www.vidava.app/img/share.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:alt" content="VIDAVA"/>
+<meta name="twitter:card" content="summary_large_image"/>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html { background: #000; }
@@ -82,11 +93,14 @@
   .group { display: flex; flex-direction: column; align-items: center; width: 100%; margin: auto 0; }
   .gif { width: 46cqw; margin-top: 0; }
   h1 { font-size: max(7.4cqw, 17px); margin-top: 6cqw; }
-  .lede { font-size: max(4.6cqw, 14px); width: 86cqw; margin-top: 3.5cqw; }
-  .join { margin-top: 0; padding-bottom: 8cqw; width: 91cqw; }
-  .join form { flex-direction: column; width: 100%; gap: 2.9cqw; }
-  .email { width: 100%; height: max(14.9cqw, 44px); border-radius: 5.5cqw; font-size: max(4.6cqw, 16px); padding: 0 12px; }
-  .btn { width: 100%; height: max(15.7cqw, 44px); font-size: max(4.6cqw, 16px); }
+  /* The sentence is 16cqw under the headline. The extra 12.5cqw is taken back at its bottom, so the logo and the headline stay where they were. */
+  .lede { font-size: max(4.6cqw, 14px); width: 86cqw; margin: 16cqw 0 -12.5cqw; }
+  /* The box and the button are 80cqw wide and 44 px high. The padding above them keeps the height this block had before (box and button
+     of max(14.9cqw, 44px) and max(15.7cqw, 44px)), so the free space the logo group is centered in does not change. */
+  .join { margin-top: 0; padding-top: calc(max(14.9cqw, 44px) + max(15.7cqw, 44px) - 88px); padding-bottom: 8cqw; width: 91cqw; }
+  .join form { flex-direction: column; width: 80cqw; gap: 2.9cqw; }
+  .email { width: 100%; height: 44px; border-radius: 999px; font-size: 16px; padding: 0 12px; }
+  .btn { width: 100%; height: 44px; font-size: min(16px, 6.9cqw); }
   .error { font-size: max(3.8cqw, 14px); margin-top: 2cqw; }
   .done { font-size: max(4.6cqw, 16px); padding: 0 6cqw; width: 100%; }
 
@@ -107,14 +121,16 @@
     .group { display: contents; }
     .gif { width: 20.9cqw; margin-top: 13.07cqw; }
     h1 { font-size: max(4.25cqw, 28px); margin-top: 5.64cqw; }
-    .lede { font-size: max(1.86cqw, 14px); width: max(33.2cqw, 300px); margin-top: 2.06cqw; }
-    .join { margin-top: 5.32cqw; padding-bottom: 0; width: 100%; min-height: max(4.52cqw, 40px); }
+    .lede { font-size: max(1.86cqw, 14px); width: max(33.2cqw, 300px); margin: 2.06cqw 0 0; }
+    .join { margin-top: 5.32cqw; padding-top: 0; padding-bottom: 0; width: 100%; min-height: max(4.3cqw, 36px); }
     .join form { flex-direction: row; width: auto; gap: 0.86cqw; }
-    .email { width: max(23.9cqw, 200px); height: max(4.52cqw, 40px); border-radius: 1.6cqw; font-size: max(1.6cqw, 16px); padding: 0 1cqw; }
-    .btn { width: auto; height: max(4.52cqw, 40px); padding: 0 2.6cqw; font-size: max(1.6cqw, 14px); }
+    .email { width: max(22.5cqw, 190px); height: max(4.3cqw, 36px); border-radius: 999px; font-size: max(1.6cqw, 14px); padding: 0 1cqw; }
+    .btn { width: auto; height: max(4.3cqw, 36px); padding: 0 18px; font-size: max(1.55cqw, 13px); }
     .error { position: absolute; top: 100%; left: 0; right: 0; margin-top: 0.6cqw; font-size: max(1.3cqw, 13px); }
     .done { font-size: max(1.86cqw, 16px); }
   }
+  /* On a device whose main pointer is touch the box text stays 16 px, so Safari does not zoom on focus. */
+  @media (min-width: 1000px) and (pointer: coarse) { .email { font-size: max(1.6cqw, 16px); } }
 </style>
 </head>
 <body>
@@ -133,11 +149,12 @@
       </div>
       <div class="join">
         <form id="join-form" novalidate>
-          <input class="email" id="join-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="you@email.com" aria-label="Email" aria-describedby="join-error"/>
+          <input class="email" id="join-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Email address" aria-label="Email" aria-describedby="join-error"/>
           <p class="error" id="join-error" role="alert" hidden></p>
           <button class="btn" type="submit">Request early access</button>
         </form>
         <a class="btn" id="join-store" hidden>Get started</a>
+        <p class="done" id="join-again" role="status" hidden>You already requested access. Your invitation will arrive by email.</p>
         <p class="done" id="join-done" role="status" hidden>Request received. Your invitation will arrive by email.</p>
       </div>
     </div>

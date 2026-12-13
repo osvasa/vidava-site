@@ -54,14 +54,16 @@
     return client.from("mobile_waitlist").insert([row]).select();
   }
   function submitEmail(client, email, signupFrom) {
-    var clean = String(email).trim();
+    var clean = String(email).trim().toLowerCase();
     var withFrom = CONFIG.sendSignupFrom && KEYS.indexOf(signupFrom) >= 0;
+    // A repeated email (Postgres 23505) is a success of its own kind: the person is already on the list.
     function done(res) { return !(res && res.error && res.error.code !== "23505"); }
+    function again(res) { return !!(res && res.error && res.error.code === "23505"); }
     return insertRow(client, withFrom ? { email: clean, signup_from: signupFrom } : { email: clean }).then(function (res) {
       if (withFrom && res && res.error && (res.error.code === "PGRST204" || res.error.code === "42703")) {
-        return insertRow(client, { email: clean }).then(function (r2) { return { ok: done(r2) }; });
+        return insertRow(client, { email: clean }).then(function (r2) { return { ok: done(r2), again: again(r2) }; });
       }
-      return { ok: done(res) };
+      return { ok: done(res), again: again(res) };
     }).then(function (r) { return r; }, function () { return { ok: false }; });
   }
 
@@ -70,6 +72,7 @@
     var input = doc.getElementById("join-email");
     var error = doc.getElementById("join-error");
     var done = doc.getElementById("join-done");
+    var repeated = doc.getElementById("join-again");
     var store = doc.getElementById("join-store");
     var client = null;
 
@@ -94,7 +97,7 @@
         form.removeAttribute("aria-busy");
         if (!r.ok) { show(WORDS.failed); return; }
         form.hidden = true;
-        done.hidden = false;
+        (r.again ? repeated : done).hidden = false;
       });
     });
     input.addEventListener("input", function () { if (!error.hidden) show(""); });
