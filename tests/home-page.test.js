@@ -1,0 +1,259 @@
+// The new home page: the words, the two states, the email checks, the store table, the sizes, no layout fault from 320 to 1920.
+// Run: node tests/home-page.test.js   (needs Playwright with Chromium; no network: the Supabase script is replaced by a fake)
+const http = require("http"), fs = require("fs"), path = require("path");
+const { chromium } = require("playwright");
+const home = require("../home.js");
+
+const ROOT = path.join(__dirname, "..");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif" };
+let bad = 0;
+function ok(name, cond, extra) { if (cond) console.log("ok   " + name); else { bad++; console.log("FAIL " + name + (extra !== undefined ? "  " + JSON.stringify(extra) : "")); } }
+
+// The fake client: records every insert, answers as told by the test.
+const FAKE = `
+window.__calls = [];
+window.__answer = { error: null };
+window.supabase = { createClient: function () { return { from: function (t) { return { insert: function (rows) { return { select: function () {
+  window.__calls.push({ table: t, rows: rows });
+  var a = window.__answer;
+  return a.reject ? Promise.reject(new Error("offline")) : Promise.resolve({ data: [{}], error: a.error });
+} }; } }; } }; } };`;
+
+const SENTENCE = "VIDAVA selects which of your cards to pay with. It analyzes rewards, interest, perks and balances, so you pay less and earn more.";
+const DONE = "Request received. Your invitation will arrive by email.";
+
+(async () => {
+  // 1. The store table is empty, and a filled one would work.
+  ok("store table is empty", Object.keys(home.STORE_LINKS).length === 0);
+  const CH = "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120 Safari/537.36";
+  const SA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1";
+  ok("no browser gets a store link today", [CH, SA, "Firefox/120", "Edg/120", ""].every(u => home.storeLinkFor(u) === null));
+  ok("browser families", home.detectBrowser(CH) === "chrome" && home.detectBrowser(SA) === "safari" && home.detectBrowser("Mozilla Firefox/120.0") === "firefox");
+  home.STORE_LINKS.chrome = "https://example.test/x";
+  ok("a filled entry gives that browser its link", home.storeLinkFor(CH) === "https://example.test/x" && home.storeLinkFor(SA) === null);
+  delete home.STORE_LINKS.chrome;
+
+  // 2. The email check.
+  ok("valid emails pass", ["a@b.co", " a.b+c@d.example.com "].every(home.isValidEmail));
+  ok("empty and malformed emails fail", ["", "   ", "a", "a@b", "@b.co", "a@@b.co", "a b@c.co", null].every(v => !home.isValidEmail(v)));
+
+  // 3. The source no longer carries what was removed.
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  for (const w of ["Log in", "Free Install", "Coming soon", "Enjoy the Benefits", "waitlist-overlay", "login-overlay", "chart.js", "Notify me"])
+    ok("index.html has no '" + w + "'", !html.includes(w));
+
+  const server = http.createServer((q, r) => {
+    let u = q.url.split("?")[0]; if (u === "/") u = "/index.html";
+    let f = path.join(ROOT, u);
+    if (!fs.existsSync(f) && fs.existsSync(f + ".html")) f += ".html";
+    if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r);
+  }).listen(0);
+  const base = "http://127.0.0.1:" + server.address().port;
+  const browser = await chromium.launch();
+
+  async function open(w, h, ua) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, ...(ua ? { userAgent: ua } : {}), ...(w < 700 ? { isMobile: true, hasTouch: true } : {}) });
+    const p = await ctx.newPage();
+    await p.route("**/supabase.min.js", r => r.fulfill({ contentType: "text/javascript", body: FAKE }));
+    await p.goto(base + "/");
+    await p.waitForSelector("#join-email");
+    return { p, ctx };
+  }
+
+  // 4. The words and the look, computer and phone.
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const { p, ctx } = await open(w, h);
+    const t = await p.evaluate(() => ({
+      h1: document.querySelector("h1").textContent,
+      lede: document.querySelector(".lede").textContent.replace(/\s+/g, " ").trim(),
+      wm: (() => { const i = document.querySelector(".lede .wm"); return i && { alt: i.alt, src: i.getAttribute("src") }; })(),
+      bold: [...document.querySelectorAll(".lede b")].map(b => b.textContent),
+      ledeColor: getComputedStyle(document.querySelector(".lede")).color,
+      boldColor: getComputedStyle(document.querySelector(".lede b")).color,
+      gif: document.querySelector(".gif").getAttribute("src"),
+      ph: document.querySelector("#join-email").placeholder,
+      inBg: getComputedStyle(document.querySelector("#join-email")).backgroundColor,
+      inBorder: getComputedStyle(document.querySelector("#join-email")).borderTopColor,
+      btn: document.querySelector("#join-form .btn").textContent,
+      btnBg: getComputedStyle(document.querySelector("#join-form .btn")).backgroundColor,
+      btnFg: getComputedStyle(document.querySelector("#join-form .btn")).color,
+      btnRadius: getComputedStyle(document.querySelector("#join-form .btn")).borderTopLeftRadius,
+      links: [...document.querySelectorAll("footer a")].map(a => [a.textContent, a.getAttribute("href")]),
+      copy: document.querySelector(".f-copyright").textContent.replace(/\s+/g, " ").trim(),
+      visible: document.body.innerText.replace(/\s+/g, " ").trim(),
+      doneHidden: document.querySelector("#join-done").hidden, storeHidden: document.querySelector("#join-store").hidden,
+    }));
+    const tag = " @" + w;
+    ok("headline" + tag, t.h1 === "AI. at Your Checkout");
+    ok("sentence words (VIDAVA is the picture, so the text starts after it)" + tag, t.lede === SENTENCE.replace("VIDAVA ", ""), t.lede);
+    ok("VIDAVA is the white wordmark picture with its alternative text" + tag, t.wm && t.wm.alt === "VIDAVA" && t.wm.src === "/vidava-wordmark-white.png");
+    ok("pay less and earn more. are the bold words" + tag, JSON.stringify(t.bold) === JSON.stringify(["pay less", "earn more."]));
+    ok("sentence gray C9C9CD, bold white" + tag, t.ledeColor === "rgb(201, 201, 205)" && t.boldColor === "rgb(255, 255, 255)");
+    ok("moving logo is the repository gif" + tag, t.gif === "/vidava-logo-animated.gif");
+    ok("box: placeholder, surface 17171C, white border at 70 percent" + tag, t.ph === "you@email.com" && t.inBg === "rgb(23, 23, 28)" && t.inBorder === "rgba(255, 255, 255, 0.7)", [t.inBg, t.inBorder]);
+    ok("button: words, FBD65B, 1A1500, fully round" + tag, t.btn === "Request early access" && t.btnBg === "rgb(251, 214, 91)" && t.btnFg === "rgb(26, 21, 0)" && parseFloat(t.btnRadius) >= 100, t);
+    ok("footer links and line" + tag, JSON.stringify(t.links) === JSON.stringify([["Privacy Policy", "/privacy-policy"], ["Terms of Use", "/terms"], ["Contact Us", "/contact"]]) && t.copy === "© " + new Date().getFullYear() + " VIDAVA, Inc. All rights reserved.", t.copy);
+    ok("nothing else is visible on the page" + tag, t.visible === ("AI. at Your Checkout " + SENTENCE.replace("VIDAVA ", " ") + " Request early access Privacy Policy Terms of Use Contact Us © " + new Date().getFullYear() + " VIDAVA, Inc. All rights reserved.").replace(/\s+/g, " "), t.visible);
+    ok("done line and store link start hidden" + tag, t.doneHidden && t.storeHidden);
+    await ctx.close();
+  }
+
+  // 5. The two states and the checks.
+  {
+    const { p, ctx } = await open(1440, 900);
+    const calls = () => p.evaluate(() => window.__calls);
+    const err = () => p.evaluate(() => { const e = document.querySelector("#join-error"); return e.hidden ? "" : e.textContent; });
+    await p.click("#join-form .btn");
+    ok("empty email: one plain line, nothing sent", (await err()) === home.WORDS.invalid && (await calls()).length === 0, await err());
+    await p.fill("#join-email", "not-an-email"); await p.click("#join-form .btn");
+    ok("malformed email: the same line, nothing sent, text kept", (await err()) === home.WORDS.invalid && (await calls()).length === 0 && (await p.inputValue("#join-email")) === "not-an-email");
+    await p.fill("#join-email", "x"); 
+    ok("typing clears the line", (await err()) === "");
+    await p.evaluate(() => { window.__answer = { error: { code: "XX", message: "boom" } }; });
+    await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn");
+    await p.waitForFunction(() => !document.querySelector("#join-error").hidden);
+    ok("failed send: says so, keeps what was typed, form stays", (await err()) === home.WORDS.failed && (await p.inputValue("#join-email")) === "me@example.com" && await p.isVisible("#join-form") && !(await p.isVisible("#join-done")));
+    await p.evaluate(() => { window.__answer = { reject: true }; });
+    await p.click("#join-form .btn"); await p.waitForTimeout(150);
+    ok("a send that cannot reach the server says so too", (await err()) === home.WORDS.failed && (await p.inputValue("#join-email")) === "me@example.com");
+    await p.evaluate(() => { window.__answer = { error: null }; window.__calls.length = 0; });
+    await p.click("#join-form .btn");
+    await p.waitForSelector("#join-done:not([hidden])");
+    const c = await calls();
+    ok("success: one insert in mobile_waitlist with the email only", c.length === 1 && c[0].table === "mobile_waitlist" && JSON.stringify(c[0].rows) === JSON.stringify([{ email: "me@example.com" }]), c);
+    ok("success: box and button are replaced in place by the line", (await p.textContent("#join-done")) === DONE && !(await p.isVisible("#join-form")) && !(await p.isVisible("#join-email")));
+    await ctx.close();
+    // an email already on the list is a success
+    const o = await open(1440, 900);
+    await o.p.evaluate(() => { window.__answer = { error: { code: "23505", message: "dup" } }; });
+    await o.p.fill("#join-email", "again@example.com"); await o.p.click("#join-form .btn");
+    await o.p.waitForSelector("#join-done:not([hidden])");
+    ok("an email already on the list shows the same line", (await o.p.textContent("#join-done")) === DONE);
+    await o.ctx.close();
+  }
+
+  // 6. Phone sizes: no zoom on focus, button high enough.
+  for (const w of [320, 360, 390, 430]) {
+    const { p, ctx } = await open(w, 800);
+    const s = await p.evaluate(() => {
+      const i = document.querySelector("#join-email"), b = document.querySelector("#join-form .btn"), pic = document.querySelector(".dev").getBoundingClientRect();
+      return { font: parseFloat(getComputedStyle(i).fontSize), bh: b.getBoundingClientRect().height, ih: i.getBoundingClientRect().height, phoneBody: (pic.width * 300 / 440) / innerWidth };
+    });
+    ok("phone @" + w + ": box text at least 16px, button at least 44 high", s.font >= 16 && s.bh >= 44 && s.ih >= 44, s);
+    ok("phone @" + w + ": the pictured phone is at most 92 percent of the width (and 400px), at least 218px", s.phoneBody <= Math.min(0.92, 400 / w) + 0.01 && s.phoneBody * w >= 217, s.phoneBody);
+    await ctx.close();
+  }
+
+  // 7. No layout fault from 320 to 1920, in every state.
+  const widths = [320, 340, 360, 375, 390, 414, 480, 600, 768, 820, 999, 1000, 1024, 1280, 1440, 1600, 1920];
+  for (const w of widths) {
+    const { p, ctx } = await open(w, w < 1000 ? 800 : 900);
+    const check = async (label) => {
+      const r = await p.evaluate(() => {
+        const out = [], sc = document.querySelector(".screen").getBoundingClientRect(), st = document.querySelector(".stage").getBoundingClientRect();
+        const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
+        if (document.documentElement.scrollWidth > innerWidth) out.push("horizontal scroll " + document.documentElement.scrollWidth);
+        if (st.left < -0.5 || st.right > innerWidth + 0.5) out.push("stage outside viewport");
+        const blocks = [".gif", "h1", ".lede", ".join"].map(s => document.querySelector(s)).filter(vis);
+        for (const e of document.querySelectorAll(".screen *")) {
+          if (!vis(e)) continue; const r = e.getBoundingClientRect();
+          if (r.left < sc.left - 0.5 || r.right > sc.right + 0.5 || r.top < sc.top - 0.5 || r.bottom > sc.bottom + 0.5) out.push("outside screen: " + (e.id || e.className || e.tagName));
+          if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline" && e.tagName !== "IMG") out.push("cut: " + (e.id || e.className || e.tagName));
+        }
+        for (let i = 0; i < blocks.length - 1; i++) { const a = blocks[i].getBoundingClientRect(), b = blocks[i + 1].getBoundingClientRect(); if (a.bottom > b.top + 0.5) out.push("overlap " + blocks[i].className + blocks[i].tagName + " / " + blocks[i + 1].className + blocks[i + 1].tagName); }
+        // the phone's screen must not cover the notch / island: content starts below the top of the glass by a margin
+        const f = document.querySelector("footer").getBoundingClientRect(), stBottom = st.bottom;
+        if (f.top < stBottom - 1) out.push("footer overlaps stage");
+        return out;
+      });
+      ok("layout @" + w + " " + label + " has no fault", r.length === 0, r);
+    };
+    await check("form");
+    await p.click("#join-form .btn"); await check("with the error line");
+    await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn");
+    await p.waitForSelector("#join-done:not([hidden])"); await check("done");
+    await ctx.close();
+  }
+
+  // 8. The whole page (picture, its reflection and the footer) fits the visible window, with every floor kept.
+  // A window too short for the floors would scroll instead; none of the sizes below is in that case (SCROLLS is empty on purpose).
+  const SCROLLS = [];
+  const FIT = [[390, 664], [393, 659], [430, 740], [375, 553], [360, 640], [320, 568], [768, 900], [1024, 680], [1280, 633], [1440, 800], [1920, 950]];
+  for (const [w, h] of FIT) {
+    const { p, ctx } = await open(w, h);
+    const check = async (label) => {
+      const r = await p.evaluate(() => {
+        const q = s => document.querySelector(s), R = e => e.getBoundingClientRect(), out = [];
+        const sc = R(q(".screen")), st = R(q(".stage")), ft = q("footer"), h1 = q("h1");
+        const doc = document.documentElement;
+        if (doc.scrollHeight > innerHeight) out.push("page taller than the window: " + doc.scrollHeight + " > " + innerHeight);
+        if (doc.scrollWidth > innerWidth) out.push("sideways scroll");
+        if (ft.scrollHeight > ft.clientHeight) out.push("footer text does not fit its box");
+        if (R(ft).top < st.bottom - 1) out.push("footer overlaps the picture");
+        if (R(ft).bottom > innerHeight + 0.5) out.push("footer below the window");
+        if (R(h1).height > parseFloat(getComputedStyle(h1).lineHeight) * 1.2) out.push("headline on more than one line");
+        const inp = q("#join-email"), btn = q("#join-form .btn");
+        if (!btn.closest("form").hidden) { const rg = document.createRange(); rg.selectNodeContents(btn); const tr = rg.getClientRects(); const bw = R(btn).width;
+          if (tr.length !== 1 || tr[0].width > bw - 8) out.push("button text not on one line inside the button: " + tr.length + " lines, text " + (tr[0] && tr[0].width) + " in " + bw); }
+        if (parseFloat(getComputedStyle(inp).fontSize) < 16) out.push("box text under 16 px");
+        if (innerWidth < 1000 && !q("#join-form").hidden && (R(inp).height < 44 || R(btn).height < 44)) out.push("box or button under 44 px: " + R(inp).height + " " + R(btn).height);
+        for (const e of document.querySelectorAll(".screen *")) {
+          const r = R(e); if (!r.width || !r.height) continue;
+          if (r.left < sc.left - 0.5 || r.right > sc.right + 0.5 || r.top < sc.top - 0.5 || r.bottom > sc.bottom + 0.5) out.push("outside the screen: " + (e.id || e.className || e.tagName));
+        }
+        const blocks = [".gif", "h1", ".lede", ".join"].map(s => q(s)).filter(e => R(e).height > 0);
+        for (let i = 0; i < blocks.length - 1; i++) if (R(blocks[i]).bottom > R(blocks[i + 1]).top + 0.5) out.push("overlap " + i);
+        const dev = R(q(".dev")), pw = innerWidth < 1000 ? dev.width * 300 / 440 : null;
+        return { out, pw };
+      });
+      const allowed = SCROLLS.includes(w + "x" + h);
+      ok("fit @" + w + "x" + h + " " + label, allowed ? true : r.out.length === 0, r.out);
+      return r;
+    };
+    await check("form");
+    await p.click("#join-form .btn"); await check("error line");
+    await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn");
+    await p.waitForSelector("#join-done:not([hidden])"); await check("done");
+    await ctx.close();
+  }
+
+  // 9. Phone layout corrections: the group (logo, headline, sentence) is centered in the free space of the pictured screen, the footer is small.
+  for (const [w, h] of [[390, 664], [430, 740], [375, 553], [320, 568]]) {
+    for (const state of ["form", "done"]) {
+      const { p, ctx } = await open(w, h);
+      if (state === "done") { await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn"); await p.waitForSelector("#join-done:not([hidden])"); }
+      const m = await p.evaluate(state => {
+        const q = s => document.querySelector(s), R = e => e.getBoundingClientRect();
+        const dev = R(q(".dev")), island = dev.top + dev.height * 65 / 681; // the bottom of the camera island in the picture
+        const below = state === "done" ? R(q("#join-done")).top : R(q(".join")).top;
+        const f = s => parseFloat(getComputedStyle(q(s)).fontSize);
+        return { above: R(q(".gif")).top - island, below: below - R(q(".lede")).bottom,
+          link: f(".f-links a"), copy: f(".f-copyright"), linkH: R(q(".f-links")).height, copyH: R(q(".f-copyright")).height, fh: R(q("footer")).height };
+      }, state);
+      ok("phone @" + w + "x" + h + " " + state + ": group centered (space above " + m.above.toFixed(1) + ", below " + m.below.toFixed(1) + ")", Math.abs(m.above - m.below) <= 4 && m.above > 0, m);
+      ok("phone @" + w + "x" + h + " " + state + ": footer links 12 px, copyright 11 px, one line each", m.link === 12 && m.copy === 11 && m.linkH <= 16 && m.copyH <= 15, m);
+      await ctx.close();
+    }
+  }
+
+  // 10. The laptop layout at 1440x800 measures exactly as in commit 23e9e75 (x, y, width, height).
+  {
+    const WANT = {"stage":[39.8,0,1360.4,744],"screen":[309,74.4,822.8,507.4],"gif":[634.4,182,172,47.8],"h1":[551.3,276.2,338.2,38.5],"lede":[570.4,331.5,300,91.8],"email":[538.4,467.1,200,40],"btn":[745.5,467.1,156.9,40],"footer":[0,744,1440,56],"links":[12,750,1416,17],"copy":[12,775,1416,16],"a1":[574.5,750,92.7,17],"fonts":["14px","13px","34.9669px","15.3032px","16px"]};
+    const SEL = { stage: ".stage", screen: ".screen", gif: ".gif", h1: "h1", lede: ".lede", email: "#join-email", btn: "#join-form .btn", footer: "footer", links: ".f-links", copy: ".f-copyright", a1: ".f-links a" };
+    const { p, ctx } = await open(1440, 800);
+    const got = await p.evaluate(SEL => { const r = {}; for (const k in SEL) { const b = document.querySelector(SEL[k]).getBoundingClientRect(); r[k] = [b.x, b.y, b.width, b.height].map(v => Math.round(v * 10) / 10); }
+      const fs = e => getComputedStyle(document.querySelector(e)).fontSize; r.fonts = [fs(".f-links a"), fs(".f-copyright"), fs("h1"), fs(".lede"), fs("#join-email")]; return r; }, SEL);
+    // The button words are longer now (Request early access), so the button is wider and the pair stays centered: the box and the button
+    // keep their y and height, the box keeps its width, and the center of the pair is where it was. Everything else is exactly as in 23e9e75.
+    const diff = Object.keys(WANT).filter(k => k !== "email" && k !== "btn" && JSON.stringify(WANT[k]) !== JSON.stringify(got[k]));
+    const cen = r => (r.email[0] + r.btn[0] + r.btn[2]) / 2;
+    const pairOk = got.email[1] === WANT.email[1] && got.email[3] === WANT.email[3] && got.email[2] === WANT.email[2] && got.btn[1] === WANT.btn[1] && got.btn[3] === WANT.btn[3] && Math.abs(cen(got) - cen(WANT)) < 0.2 && got.btn[2] >= WANT.btn[2];
+    ok("laptop @1440x800 is as in 23e9e75 (stage, screen, logo, headline, sentence, footer exactly; box and button keep y, height and the pair's center)", diff.length === 0 && pairOk, [diff.map(k => [k, WANT[k], got[k]]), got.email, got.btn]);
+    await ctx.close();
+  }
+
+  await browser.close(); server.close();
+  console.log(bad ? bad + " FAILED" : "all passed");
+  process.exit(bad ? 1 : 0);
+})();
