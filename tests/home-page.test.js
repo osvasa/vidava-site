@@ -13,11 +13,15 @@ function ok(name, cond, extra) { if (cond) console.log("ok   " + name); else { b
 const FAKE = `
 window.__calls = [];
 window.__answer = { error: null };
-window.supabase = { createClient: function () { return { from: function (t) { return { insert: function (rows) { return { select: function () {
+window.__selectCalled = false;
+window.supabase = { createClient: function () { return { from: function (t) { return { insert: function (rows) {
   window.__calls.push({ table: t, rows: rows });
   var a = window.__queue && window.__queue.length ? window.__queue.shift() : window.__answer;
-  return a.reject ? Promise.reject(new Error("offline")) : Promise.resolve({ data: [{}], error: a.error });
-} }; } }; } }; } };`;
+  var p = a.reject ? Promise.reject(new Error("offline")) : Promise.resolve({ data: null, error: a.error });
+  // The real database refuses an insert that asks for the row back when anon has no select policy.
+  p.select = function () { window.__selectCalled = true; return Promise.resolve({ data: null, error: { code: "42501", message: "new row violates row-level security policy" } }); };
+  return p;
+} }; } }; } };`;
 
 const SENTENCE = "VIDAVA selects which of your cards to pay with. It analyzes rewards, interest, perks and balances, so you pay less and earn more.";
 const DONE = "Request received. Your invitation will arrive by email.";
@@ -138,6 +142,7 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
     await l.p.fill("#join-email", "  Me.Name+Tag@Example.COM "); await l.p.click("#join-form .btn"); await l.p.waitForSelector("#join-done:not([hidden])", { timeout: 2000 }).catch(() => {});
     const lc = await l.p.evaluate(() => window.__calls);
     ok("the email is sent trimmed and in lowercase", lc.length === 1 && JSON.stringify(lc[0].rows) === JSON.stringify([{ email: "me.name+tag@example.com" }]), lc);
+    ok("the insert never asks for the row back (select is not called)", (await l.p.evaluate(() => window.__selectCalled)) === false);
     ok("a new email shows the received line, not the repeated one", (await l.p.textContent("#join-done")) === DONE && !(await l.p.isVisible("#join-again")));
     await l.ctx.close();
     await o.ctx.close();
