@@ -13,9 +13,9 @@
   // that person gets a yellow "Get started" link instead of the email box. Nothing else reads it.
   var STORE_LINKS = {};
 
-  // The column mobile_waitlist.signup_from does not exist until Oscar applies the migration and says so. Until then the page
-  // sends the email alone, so a sign up can never fail on a missing column. After he says so, this one value becomes true.
-  var CONFIG = { sendSignupFrom: false };
+  // The column mobile_waitlist.signup_from is applied (Oscar, 2026-12-13), so every new sign up carries it. If the database ever
+  // answers that the column is unknown, the email is sent once more alone (see submitEmail), so a sign up cannot fail on it.
+  var CONFIG = { sendSignupFrom: true };
 
   var WORDS = {
     invalid: "Enter a valid email address.",
