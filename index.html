@@ -58,36 +58,43 @@
   .error { color: #ff6eb4; font-weight: 500; line-height: 1.3; }
   .done { color: #fff; font-weight: 700; line-height: 1.4; }
 
-  footer { text-align: center; padding: 0 20px 28px; }
-  .f-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 22px; }
+  footer { height: var(--fh); padding: 6px 12px 0; text-align: center; overflow: hidden; }
+  .f-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 18px; }
   .f-links a { font-size: 14px; color: #D4D4D8; text-decoration: none; }
   .f-links a:hover { color: #fff; }
   .f-copyright { margin-top: 8px; font-size: 13px; color: #8E8E95; }
   .f-brand-inline { font-family: 'Arial Rounded MT Bold', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-weight: 700; }
 
-  /* PHONE (and anything narrower than 1000 px): the pictured phone is 92 percent of the width, at most 400 px. */
-  .stage { --pw: min(92vw, 400px); height: calc(var(--pw) * 2.5333); }
-  .dev { left: 50%; top: 0; width: calc(var(--pw) * 1.4667); transform: translateX(-50%); }
-  .screen { left: calc(50% - var(--pw) * 0.45); top: calc(var(--pw) * 0.1833); width: calc(var(--pw) * 0.9067); height: calc(var(--pw) * 1.89); border-radius: calc(var(--pw) * 0.11); }
-  .gif { width: 51.8cqw; margin-top: 41.8cqw; }
-  h1 { font-size: max(7.7cqw, 20px); margin-top: 12.85cqw; }
-  .lede { font-size: max(4.6cqw, 14px); width: 86cqw; margin-top: 4.65cqw; }
-  .join { margin-top: auto; padding-bottom: 12.2cqw; width: 91cqw; }
-  .join form { flex-direction: column; width: 100%; gap: 2.9cqw; }
-  .email { width: 100%; height: max(14.9cqw, 48px); border-radius: 5.5cqw; font-size: max(4.6cqw, 16px); padding: 0 12px; }
-  .btn { width: 100%; height: max(15.7cqw, 48px); font-size: max(4.6cqw, 16px); }
-  .error { font-size: max(3.8cqw, 14px); margin-top: 2cqw; }
-  .join form .error { order: 0; }
-  .done { font-size: max(4.6cqw, 16px); padding: 0 6cqw; width: 100%; }
-  .stage { margin: 0 auto; }
+  /* The whole page (picture, its reflection and the footer) fits the visible window: the small viewport, bars showing.
+     The picture is sized by the window's height as well as its width. Where the window is too short for the floors
+     (box text 16 px, box and button 44 px, the headline on one line), the picture stops shrinking and the page scrolls. */
+  :root { --fh: 56px; --vh: 100vh; }
+  @supports (height: 100svh) { :root { --vh: 100svh; } }
+  body { min-height: var(--vh); display: flex; flex-direction: column; justify-content: center; }
+  .gif { aspect-ratio: 640 / 178; height: auto; object-fit: cover; object-position: 50% 53.3%; }
+  h1 { white-space: nowrap; }
 
-  /* COMPUTER: the pictured laptop; the picture is 124 percent of the width, cropped at the sides, as in the approved page. */
+  /* PHONE (and anything narrower than 1000 px): the pictured phone is as wide as lets the page fit, at most 92 percent of the width and 400 px. */
+  .stage { --pw: max(218px, min(92vw, 400px, calc((var(--vh) - var(--fh)) / 2.27))); height: calc(var(--pw) * 2.27); margin: 0 auto; }
+  .dev { left: 50%; top: 0; width: calc(var(--pw) * 1.4667); transform: translateX(-50%); }
+  .screen { left: calc(50% - var(--pw) * 0.45); top: calc(var(--pw) * 0.11); width: calc(var(--pw) * 0.9067); height: calc(var(--pw) * 1.89); border-radius: calc(var(--pw) * 0.11); }
+  .gif { width: 46cqw; margin-top: 24cqw; }
+  h1 { font-size: max(7.4cqw, 17px); margin-top: 6cqw; }
+  .lede { font-size: max(4.6cqw, 14px); width: 86cqw; margin-top: 3.5cqw; }
+  .join { margin-top: auto; padding-bottom: 8cqw; width: 91cqw; }
+  .join form { flex-direction: column; width: 100%; gap: 2.9cqw; }
+  .email { width: 100%; height: max(14.9cqw, 44px); border-radius: 5.5cqw; font-size: max(4.6cqw, 16px); padding: 0 12px; }
+  .btn { width: 100%; height: max(15.7cqw, 44px); font-size: max(4.6cqw, 16px); }
+  .error { font-size: max(3.8cqw, 14px); margin-top: 2cqw; }
+  .done { font-size: max(4.6cqw, 16px); padding: 0 6cqw; width: 100%; }
+
+  /* COMPUTER: the pictured laptop, as wide as lets the page fit (at least 900 px, at most the window), centered on the black ground. */
   @media (min-width: 1000px) {
-    .stage { --pw: 0; width: min(100%, 1920px); height: auto; aspect-ratio: 100 / 75.4; }
-    .dev { left: -12cqw; top: -7.2cqw; width: 124cqw; transform: none; }
-    .screen { left: 12.54cqw; top: 7.65cqw; width: 74.98cqw; height: 46.25cqw; border-radius: 0; }
-    .gif { width: 20.9cqw; margin-top: 9.9cqw; }
-    h1 { font-size: max(4.25cqw, 28px); margin-top: 2.86cqw; }
+    .stage { --pw: 0; width: max(900px, min(100%, calc((var(--vh) - var(--fh)) / 0.5469))); height: auto; aspect-ratio: 1536 / 840; }
+    .dev { left: 0; top: 0; width: 100%; transform: none; }
+    .screen { left: 19.79cqw; top: 5.47cqw; width: 60.48cqw; height: 37.3cqw; border-radius: 0; }
+    .gif { width: 20.9cqw; margin-top: 13.07cqw; }
+    h1 { font-size: max(4.25cqw, 28px); margin-top: 5.64cqw; }
     .lede { font-size: max(1.86cqw, 14px); width: max(33.2cqw, 300px); margin-top: 2.06cqw; }
     .join { margin-top: 5.32cqw; padding-bottom: 0; width: 100%; min-height: max(4.52cqw, 40px); }
     .join form { flex-direction: row; width: auto; gap: 0.86cqw; }
@@ -103,8 +110,8 @@
 <main>
   <div class="stage">
     <picture>
-      <source media="(min-width: 1000px)" srcset="/img/device-laptop.webp"/>
-      <img class="dev" src="/img/device-phone.webp" alt="" width="440" height="760"/>
+      <source media="(min-width: 1000px)" srcset="/img/device-laptop.webp" width="1536" height="840"/>
+      <img class="dev" src="/img/device-phone.webp" alt="" width="440" height="681"/>
     </picture>
     <div class="screen">
       <img class="gif" src="/vidava-logo-animated.gif" alt="VIDAVA" width="640" height="360"/>

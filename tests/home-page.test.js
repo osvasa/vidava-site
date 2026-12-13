@@ -141,7 +141,7 @@ const DONE = "You are on the list. You will hear from us before anyone else.";
       return { font: parseFloat(getComputedStyle(i).fontSize), bh: b.getBoundingClientRect().height, ih: i.getBoundingClientRect().height, phoneBody: (pic.width * 300 / 440) / innerWidth };
     });
     ok("phone @" + w + ": box text at least 16px, button at least 44 high", s.font >= 16 && s.bh >= 44 && s.ih >= 44, s);
-    ok("phone @" + w + ": the pictured phone is about 92 percent of the width (or 400px)", Math.abs(s.phoneBody - Math.min(0.92, 400 / w)) < 0.01, s.phoneBody);
+    ok("phone @" + w + ": the pictured phone is at most 92 percent of the width (and 400px), at least 218px", s.phoneBody <= Math.min(0.92, 400 / w) + 0.01 && s.phoneBody * w >= 217, s.phoneBody);
     await ctx.close();
   }
 
@@ -171,6 +171,46 @@ const DONE = "You are on the list. You will hear from us before anyone else.";
     };
     await check("form");
     await p.click("#join-form .btn"); await check("with the error line");
+    await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn");
+    await p.waitForSelector("#join-done:not([hidden])"); await check("done");
+    await ctx.close();
+  }
+
+  // 8. The whole page (picture, its reflection and the footer) fits the visible window, with every floor kept.
+  // A window too short for the floors would scroll instead; none of the sizes below is in that case (SCROLLS is empty on purpose).
+  const SCROLLS = [];
+  const FIT = [[390, 664], [393, 659], [430, 740], [375, 553], [360, 640], [320, 568], [768, 900], [1024, 680], [1280, 633], [1440, 800], [1920, 950]];
+  for (const [w, h] of FIT) {
+    const { p, ctx } = await open(w, h);
+    const check = async (label) => {
+      const r = await p.evaluate(() => {
+        const q = s => document.querySelector(s), R = e => e.getBoundingClientRect(), out = [];
+        const sc = R(q(".screen")), st = R(q(".stage")), ft = q("footer"), h1 = q("h1");
+        const doc = document.documentElement;
+        if (doc.scrollHeight > innerHeight) out.push("page taller than the window: " + doc.scrollHeight + " > " + innerHeight);
+        if (doc.scrollWidth > innerWidth) out.push("sideways scroll");
+        if (ft.scrollHeight > ft.clientHeight) out.push("footer text does not fit its box");
+        if (R(ft).top < st.bottom - 1) out.push("footer overlaps the picture");
+        if (R(ft).bottom > innerHeight + 0.5) out.push("footer below the window");
+        if (R(h1).height > parseFloat(getComputedStyle(h1).lineHeight) * 1.2) out.push("headline on more than one line");
+        const inp = q("#join-email"), btn = q("#join-form .btn");
+        if (parseFloat(getComputedStyle(inp).fontSize) < 16) out.push("box text under 16 px");
+        if (innerWidth < 1000 && !q("#join-form").hidden && (R(inp).height < 44 || R(btn).height < 44)) out.push("box or button under 44 px: " + R(inp).height + " " + R(btn).height);
+        for (const e of document.querySelectorAll(".screen *")) {
+          const r = R(e); if (!r.width || !r.height) continue;
+          if (r.left < sc.left - 0.5 || r.right > sc.right + 0.5 || r.top < sc.top - 0.5 || r.bottom > sc.bottom + 0.5) out.push("outside the screen: " + (e.id || e.className || e.tagName));
+        }
+        const blocks = [".gif", "h1", ".lede", ".join"].map(s => q(s)).filter(e => R(e).height > 0);
+        for (let i = 0; i < blocks.length - 1; i++) if (R(blocks[i]).bottom > R(blocks[i + 1]).top + 0.5) out.push("overlap " + i);
+        const dev = R(q(".dev")), pw = innerWidth < 1000 ? dev.width * 300 / 440 : null;
+        return { out, pw };
+      });
+      const allowed = SCROLLS.includes(w + "x" + h);
+      ok("fit @" + w + "x" + h + " " + label, allowed ? true : r.out.length === 0, r.out);
+      return r;
+    };
+    await check("form");
+    await p.click("#join-form .btn"); await check("error line");
     await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn");
     await p.waitForSelector("#join-done:not([hidden])"); await check("done");
     await ctx.close();
