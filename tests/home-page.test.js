@@ -23,7 +23,7 @@ window.supabase = { createClient: function () { return { from: function (t) { re
   return p;
 } }; } }; } };`;
 
-const SENTENCE = "VIDAVA selects which of your cards to pay with. It analyzes rewards, interest, perks and balances, so you pay less and earn more.";
+const SENTENCE = "VIDAVA is the AI wallet. It selects which of your cards to pay with. It analyzes rewards, interest, perks and balances, so you pay less and earn more.";
 const DONE = "Request received. Your invitation will arrive by email.";
 const AGAIN = "You already requested access. Your invitation will arrive by email.";
 
@@ -75,6 +75,8 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
       wm: (() => { const i = document.querySelector(".lede .wm"); return i && { alt: i.alt, src: i.getAttribute("src") }; })(),
       bold: [...document.querySelectorAll(".lede b")].map(b => b.textContent),
       ledeColor: getComputedStyle(document.querySelector(".lede")).color,
+      ledeWrap: getComputedStyle(document.querySelector(".lede")).textWrap,
+      ledeWrapBalance: CSS.supports("text-wrap", "balance"),
       boldColor: getComputedStyle(document.querySelector(".lede b")).color,
       gif: document.querySelector(".gif").getAttribute("src"),
       ph: document.querySelector("#join-email").placeholder,
@@ -95,6 +97,8 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
     ok("sentence words (VIDAVA is the picture, so the text starts after it)" + tag, t.lede === SENTENCE.replace("VIDAVA ", ""), t.lede);
     ok("VIDAVA is the white wordmark picture with its alternative text" + tag, t.wm && t.wm.alt === "VIDAVA" && t.wm.src === "/vidava-wordmark-white.png");
     ok("pay less and earn more. are the bold words" + tag, JSON.stringify(t.bold) === JSON.stringify(["pay less", "earn more."]));
+    ok("the sentence paragraph balances its lines, so no word is left alone on the last line (Oscar, December 14, 2026)" + tag, t.ledeWrap === "balance" || !t.ledeWrapBalance, t.ledeWrap);
+    ok("the old words spend less and get more are nowhere on the page" + tag, !/spend less|get more/.test(t.visible));
     ok("sentence gray C9C9CD, bold white" + tag, t.ledeColor === "rgb(201, 201, 205)" && t.boldColor === "rgb(255, 255, 255)");
     ok("moving logo is the repository gif" + tag, t.gif === "/vidava-logo-animated.gif");
     ok("box: placeholder, surface 17171C, white border at 70 percent" + tag, t.ph === "Email address" && t.aria === "Email" && t.inBg === "rgb(23, 23, 28)" && t.inBorder === "rgba(255, 255, 255, 0.7)", [t.inBg, t.inBorder]);
@@ -304,6 +308,9 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
 
   // 9. Phone layout: the logo and the headline are exactly where they are on main (PR 18, b0517f6); the sentence is 16cqw under the headline;
   // box and button are 80cqw wide and 44 px high; the footer is small.
+  // The sentence grew by five words (Oscar, December 14, 2026), so a size where it needs one more line has a taller group, centered in the same room: the logo
+  // and the headline then sit half of the added height higher and nowhere else. MAIN_LEDE_H is the sentence's height on main (b0517f6 and the old words), per size.
+  const MAIN_LEDE_H = {"390x664":105,"430x740":84,"375x553":126,"320x568":105,"646x791":84};
   const MAIN_PHONE = {"390x664":{"gif":[138.41,157.48,115,31.98],"h1":[106.41,204.47,179,20.34]},"430x740":{"gif":[151.53,198.83,128.97,35.86],"h1":[115.7,251.5,200.63,22.81]},"375x553":{"gif":[140.95,100.98,94.61,26.31],"h1":[106,139.63,164.5,18.69]},"320x568":{"gif":[112.08,117.81,97.38,27.08],"h1":[78.52,157.58,164.5,18.69]},"646x791":{"gif":[254.92,217.52,138.34,38.47],"h1":[216.45,274.02,215.3,24.47]}};
   for (const [w, h] of [[390, 664], [430, 740], [375, 553], [320, 568], [646, 791]]) {
     for (const state of ["form", "done"]) {
@@ -313,12 +320,13 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
         const q = s => document.querySelector(s), R = e => e.getBoundingClientRect(), r2 = e => [R(e).x, R(e).y, R(e).width, R(e).height].map(v => Math.round(v * 100) / 100);
         const f = s => parseFloat(getComputedStyle(q(s)).fontSize), S = R(q(".screen")).width;
         const vis = e => R(e).width > 0;
-        return { gif: r2(q(".gif")), h1: r2(q("h1")), gap: (R(q(".lede")).top - R(q("h1")).bottom) / S * 100, S,
+        return { gif: r2(q(".gif")), h1: r2(q("h1")), ledeH: R(q(".lede")).height, gap: (R(q(".lede")).top - R(q("h1")).bottom) / S * 100, S,
           link: f(".f-links a"), copy: f(".f-copyright"), linkH: R(q(".f-links")).height, copyH: R(q(".f-copyright")).height,
           box: vis(q("#join-email")) ? [R(q("#join-email")).width / S * 100, R(q("#join-email")).height] : null, btn: vis(q("#join-form .btn")) ? [R(q("#join-form .btn")).width / S * 100, R(q("#join-form .btn")).height] : null };
       });
       const want = MAIN_PHONE[w + "x" + h], close = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 0.15);
-      if (state === "form") ok("phone @" + w + "x" + h + ": logo and headline are where they are on main", close(m.gif, want.gif) && close(m.h1, want.h1), [m.gif, want.gif, m.h1, want.h1]);
+      const lift = (m.ledeH - MAIN_LEDE_H[w + "x" + h]) / 2, up = a => [a[0], a[1] - lift, a[2], a[3]];
+      if (state === "form") ok("phone @" + w + "x" + h + ": logo and headline are where they are on main, higher only by half of what the longer sentence adds", close(m.gif, up(want.gif)) && close(m.h1, up(want.h1)), [m.gif, up(want.gif), m.h1, up(want.h1), lift]);
       ok("phone @" + w + "x" + h + " " + state + ": the sentence starts 16cqw under the headline (" + m.gap.toFixed(2) + ")", Math.abs(m.gap - 16) < 0.3, m.gap);
       if (state === "form") ok("phone @" + w + "x" + h + ": box and button are 80cqw wide (" + m.box[0].toFixed(2) + ", " + m.btn[0].toFixed(2) + ") and 44 px high", Math.abs(m.box[0] - 80) < 0.3 && Math.abs(m.btn[0] - 80) < 0.3 && Math.abs(m.box[1] - 44) < 0.1 && Math.abs(m.btn[1] - 44) < 0.1, m);
       ok("phone @" + w + "x" + h + " " + state + ": footer links 12 px, copyright 11 px, one line each", m.link === 12 && m.copy === 11 && m.linkH <= 16 && m.copyH <= 15, m);
