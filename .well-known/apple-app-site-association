@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["D32PTN7R23.com.vidava.app"],
+        "components": [{ "/": "/oauth" }]
+      }
+    ]
+  }
+}
