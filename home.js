@@ -25,8 +25,18 @@
   var SUPA_URL = "https://payjfhkpnsmyawugymfl.supabase.co";
   var SUPA_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBheWpmaGtwbnNteWF3dWd5bWZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMzMzg0NjQsImV4cCI6MjA4ODkxNDQ2NH0.75cRLaGn-GbYTjq0m7fp0lFOekpdE1tJcgYjVkGFBbI";
 
+  // After trimming: exactly one @ and no white space; the part before it is not empty, does not start or end with a dot and has no two dots in a row;
+  // the part after it has a dot, does not start or end with a dot or a hyphen, has no two dots in a row, and its last label has at least 2 characters.
   function isValidEmail(value) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
+    var v = String(value || "").trim();
+    if (/\s/.test(v)) return false;
+    var parts = v.split("@");
+    if (parts.length !== 2) return false;
+    var local = parts[0], domain = parts[1];
+    if (!local || local.charAt(0) === "." || local.charAt(local.length - 1) === "." || local.indexOf("..") >= 0) return false;
+    if (domain.indexOf(".") < 0 || domain.indexOf("..") >= 0) return false;
+    if (/^[.-]|[.-]$/.test(domain)) return false;
+    return domain.split(".").pop().length >= 2;
   }
 
   // touchPoints is navigator.maxTouchPoints: an iPad that presents itself as a Mac has more than 1, a real Mac has 0.
@@ -74,6 +84,7 @@
     var done = doc.getElementById("join-done");
     var repeated = doc.getElementById("join-again");
     var store = doc.getElementById("join-store");
+    var trap = doc.getElementById("join-note");
     var client = null;
 
     var link = storeLinkFor(win.navigator.userAgent, win.navigator.maxTouchPoints);
@@ -88,6 +99,9 @@
 
     form.addEventListener("submit", function (e) {
       e.preventDefault();
+      // The trap field: a person never sees it, a program that fills every input does. Nothing is sent and no client is made; the page shows
+      // the normal success state. The value is never read further, sent, stored or logged.
+      if (trap && String(trap.value || "").trim() !== "") { form.hidden = true; done.hidden = false; return; }
       var email = input.value.trim();
       if (!isValidEmail(email)) { show(WORDS.invalid); return; }
       show("");

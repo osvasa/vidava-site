@@ -39,8 +39,8 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
   delete home.STORE_LINKS.chrome;
 
   // 2. The email check.
-  ok("valid emails pass", ["a@b.co", " a.b+c@d.example.com "].every(home.isValidEmail));
-  ok("empty and malformed emails fail", ["", "   ", "a", "a@b", "@b.co", "a@@b.co", "a b@c.co", null].every(v => !home.isValidEmail(v)));
+  ok("valid emails pass", ["a@b.co", " a.b+c@d.example.com ", "Me.Name+Tag@Example.COM", "a.b.c@gmail.com", "a_b-c+d@sub.example.org"].every(home.isValidEmail));
+  ok("empty and malformed emails fail", ["", "   ", "a", "a@b", "@b.co", "a@@b.co", "a b@c.co", null, "a..b@gmail.com", ".a@b.co", "a.@b.co", "a@b..co", "a@.b.co", "a@b.co.", "a@-b.co", "a@b.c", "a@b.co-"].every(v => !home.isValidEmail(v)), ["", "   ", "a", "a@b", "@b.co", "a@@b.co", "a b@c.co", null, "a..b@gmail.com", ".a@b.co", "a.@b.co", "a@b..co", "a@.b.co", "a@b.co.", "a@-b.co", "a@b.c", "a@b.co-"].filter(home.isValidEmail));
 
   // 3. The source no longer carries what was removed.
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
@@ -204,6 +204,60 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
     const c3 = await r.p.evaluate(() => window.__calls);
     ok("switch on, any other error: one try, the failed line, no second try", c3.length === 1 && (await r.p.textContent("#join-error")) === home.WORDS.failed, c3);
     await r.ctx.close();
+  }
+
+  // 5c. The trap field: a program fills every input it finds, a person never sees it.
+  {
+    const trapState = () => ({ calls: window.__calls.length, doneShown: !document.querySelector("#join-done").hidden, formHidden: document.querySelector("#join-form").hidden, err: document.querySelector("#join-error").hidden ? "" : document.querySelector("#join-error").textContent });
+    {
+      const { p, ctx } = await open(1440, 900);
+      const shape = await p.evaluate(() => { const n = document.querySelector("#join-form #join-note"); const w = n && n.parentElement; return n && { type: n.type, name: n.name, ac: n.getAttribute("autocomplete"), tab: n.getAttribute("tabindex"), ph: n.hasAttribute("placeholder"), val: n.value, wrapHidden: w.getAttribute("aria-hidden"), wrapIsForm: w.id === "join-form", pos: getComputedStyle(w).position, disp: getComputedStyle(w).display, hiddenAttr: w.hidden || n.hidden }; });
+      ok("trap field: text input note, join-note, autocomplete off, tabindex -1, no placeholder, empty, in an aria-hidden wrapper moved off the screen (not display none, not hidden)", shape && shape.type === "text" && shape.name === "note" && shape.ac === "off" && shape.tab === "-1" && !shape.ph && shape.val === "" && shape.wrapHidden === "true" && !shape.wrapIsForm && shape.pos === "absolute" && shape.disp !== "none" && !shape.hiddenAttr, shape);
+      // 1. trap empty: a normal sign up as today
+      await p.fill("#join-email", "me@example.com"); await p.click("#join-form .btn"); await p.waitForSelector("#join-done:not([hidden])");
+      const c = await p.evaluate(() => window.__calls);
+      ok("trap empty: a normal sign up inserts { email, signup_from } and shows the done state", c.length === 1 && c[0].table === "mobile_waitlist" && JSON.stringify(c[0].rows) === JSON.stringify([{ email: "me@example.com", signup_from: "chrome" }]), c);
+      await ctx.close();
+    }
+    for (const filled of ["x", "  spam  "]) {
+      const { p, ctx } = await open(1440, 900);
+      await p.evaluate(() => { window.__made = 0; const s = window.supabase.createClient; window.supabase.createClient = function () { window.__made++; return s.apply(this, arguments); }; });
+      await p.fill("#join-email", "me@example.com");
+      await p.evaluate(v => { document.querySelector("#join-note").value = v; }, filled);
+      await p.click("#join-form .btn");
+      await p.waitForSelector("#join-done:not([hidden])", { timeout: 2000 }).catch(() => {});
+      const s = await p.evaluate(trapState), made = await p.evaluate(() => window.__made);
+      ok("trap filled (" + JSON.stringify(filled) + "): zero inserts, no client made, done shown, form hidden, no error line", s.calls === 0 && made === 0 && s.doneShown && s.formHidden && s.err === "", [s, made]);
+      ok("trap filled: the shown line is the normal success line", (await p.textContent("#join-done")) === DONE && await p.isVisible("#join-done") && !(await p.isVisible("#join-form")));
+      await ctx.close();
+    }
+    {
+      // a filled trap with an invalid email shows the same success state, no error
+      const { p, ctx } = await open(1440, 900);
+      await p.evaluate(() => { document.querySelector("#join-note").value = "bot"; });
+      await p.click("#join-form .btn");
+      await p.waitForSelector("#join-done:not([hidden])", { timeout: 2000 }).catch(() => {});
+      const s = await p.evaluate(trapState);
+      ok("trap filled, empty email: still the success state, nothing sent, no error", s.calls === 0 && s.doneShown && s.formHidden && s.err === "", s);
+      await ctx.close();
+    }
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      const { p, ctx } = await open(w, h);
+      const r = await p.evaluate(() => { const n = document.querySelector("#join-note"), b = n.getBoundingClientRect(), w = n.parentElement.getBoundingClientRect(); const vw = innerWidth;
+        return { box: [b.left, b.right, b.width, b.height], wrap: [w.left, w.right, w.width, w.height], overflow: getComputedStyle(n.parentElement).overflow, scrollW: document.documentElement.scrollWidth, vw }; });
+      ok("trap @" + w + ": 1 px by 1 px wrapper, clipped, input 1 px wide, no sideways scroll", r.wrap[2] <= 1.01 && r.wrap[3] <= 1.01 && r.box[2] <= 1.01 && r.overflow === "hidden" && r.scrollW <= r.vw, r);
+      const eb = await p.evaluate(() => { const b = document.querySelector("#join-email").getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+      await p.evaluate(() => document.activeElement.blur());
+      await p.mouse.click(eb[0], eb[1]);
+      ok("trap @" + w + ": a click in the middle of the email box focuses #join-email, not the trap", (await p.evaluate(() => document.activeElement.id)) === "join-email");
+      await p.focus("#join-email"); await p.keyboard.press("Tab");
+      const f = await p.evaluate(() => document.activeElement.className + "|" + document.activeElement.tagName);
+      ok("trap @" + w + ": Tab from the email box lands on the button, not the trap", f === "btn|BUTTON", f);
+      await p.focus("#join-email"); await p.keyboard.press("Shift+Tab");
+      ok("trap @" + w + ": Shift+Tab from the email box does not land on the trap", (await p.evaluate(() => document.activeElement.id)) !== "join-note");
+      ok("trap @" + w + ": no visible text and the aria-hidden wrapper is there", (await p.evaluate(() => document.querySelector("#join-note").parentElement.getAttribute("aria-hidden"))) === "true" && !(await p.evaluate(() => document.body.innerText)).includes("note"));
+      await ctx.close();
+    }
   }
 
   // 6. Phone sizes: no zoom on focus, button high enough.
