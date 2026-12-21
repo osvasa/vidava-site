@@ -89,8 +89,10 @@
 
   /* PHONE (and anything narrower than 1000 px): the pictured phone is as wide as lets the page fit, at most 92 percent of the width and 400 px. */
   .stage { --pw: max(218px, min(92vw, 400px, calc((var(--vh) - var(--fh)) / 2.27))); height: calc(var(--pw) * 2.27); margin: 0 auto; }
-  .dev { left: 50%; top: 0; width: calc(var(--pw) * 1.4667); transform: translateX(-50%); }
-  .screen { left: calc(50% - var(--pw) * 0.45); top: calc(var(--pw) * 0.11); width: calc(var(--pw) * 0.9067); height: calc(var(--pw) * 1.89); border-radius: calc(var(--pw) * 0.11); }
+  /* A fade over the picture (not in the file): the picture is not black at its top and bottom borders, and without the fade a line shows where it ends. */
+  .stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to bottom, #000 0, rgba(0,0,0,0) calc(var(--pw) * 0.06)), linear-gradient(to top, #000 0, rgba(0,0,0,0) calc(var(--pw) * 0.12)); }
+  .dev { left: 50%; top: calc(var(--pw) * -0.3794); width: calc(var(--pw) * 1.9923); transform: translateX(-50%); }
+  .screen { left: calc(50% - var(--pw) * 0.45); top: calc(var(--pw) * 0.11); width: calc(var(--pw) * 0.9067); height: calc(var(--pw) * 1.973); border-radius: calc(var(--pw) * 0.11); }
   .screen { padding-top: calc(var(--pw) * 0.1067); }
   .group { display: flex; flex-direction: column; align-items: center; width: 100%; margin: auto 0; }
   .gif { width: 46cqw; margin-top: 0; }
@@ -117,6 +119,7 @@
 
   /* COMPUTER: the pictured laptop, as wide as lets the page fit (at least 900 px, at most the window), centered on the black ground. */
   @media (min-width: 1000px) {
+    .stage::after { display: none; }
     .stage { --pw: 0; width: max(900px, min(100%, calc((var(--vh) - var(--fh)) / 0.5469))); height: auto; aspect-ratio: 1536 / 840; }
     .dev { left: 0; top: 0; width: 100%; transform: none; }
     .screen { left: 19.79cqw; top: 5.47cqw; width: 60.48cqw; height: 37.3cqw; border-radius: 0; padding-top: 0; }
@@ -141,7 +144,7 @@
   <div class="stage">
     <picture>
       <source media="(min-width: 1000px)" srcset="/img/device-laptop.webp" width="1536" height="840"/>
-      <img class="dev" src="/img/device-phone.webp" alt="" width="440" height="681"/>
+      <img class="dev" src="/img/device-phone-2.webp" alt="" width="1024" height="1536"/>
     </picture>
     <div class="screen">
       <div class="group">

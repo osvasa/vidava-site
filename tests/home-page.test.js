@@ -265,7 +265,7 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
     const { p, ctx } = await open(w, 800);
     const s = await p.evaluate(() => {
       const i = document.querySelector("#join-email"), b = document.querySelector("#join-form .btn"), pic = document.querySelector(".dev").getBoundingClientRect();
-      return { font: parseFloat(getComputedStyle(i).fontSize), bh: b.getBoundingClientRect().height, ih: i.getBoundingClientRect().height, phoneBody: (pic.width * 300 / 440) / innerWidth };
+      return { font: parseFloat(getComputedStyle(i).fontSize), bh: b.getBoundingClientRect().height, ih: i.getBoundingClientRect().height, phoneBody: (pic.width / 1.9923) / innerWidth };
     });
     ok("phone @" + w + ": box text at least 16px, button at least 44 high", s.font >= 16 && s.bh >= 44 && s.ih >= 44, s);
     ok("phone @" + w + ": the pictured phone is at most 92 percent of the width (and 400px), at least 218px", s.phoneBody <= Math.min(0.92, 400 / w) + 0.01 && s.phoneBody * w >= 217, s.phoneBody);
@@ -333,7 +333,7 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
         }
         const blocks = [".gif", "h1", ".lede", ".join"].map(s => q(s)).filter(e => R(e).height > 0);
         for (let i = 0; i < blocks.length - 1; i++) if (R(blocks[i]).bottom > R(blocks[i + 1]).top + 0.5) out.push("overlap " + i);
-        const dev = R(q(".dev")), pw = innerWidth < 1000 ? dev.width * 300 / 440 : null;
+        const dev = R(q(".dev")), pw = innerWidth < 1000 ? dev.width / 1.9923 : null;
         return { out, pw };
       });
       const allowed = SCROLLS.includes(w + "x" + h);
@@ -365,7 +365,10 @@ const AGAIN = "You already requested access. Your invitation will arrive by emai
   // The sentence grew by five words (Oscar, December 14, 2026), so a size where it needs one more line has a taller group, centered in the same room: the logo
   // and the headline then sit half of the added height higher and nowhere else. MAIN_LEDE_H is the sentence's height on main (b0517f6 and the old words), per size.
   const MAIN_LEDE_H = {"390x664":105,"430x740":84,"375x553":126,"320x568":105,"646x791":84};
-  const MAIN_PHONE = {"390x664":{"gif":[138.41,157.48,115,31.98],"h1":[106.41,204.47,179,20.34]},"430x740":{"gif":[151.53,198.83,128.97,35.86],"h1":[115.7,251.5,200.63,22.81]},"375x553":{"gif":[140.95,100.98,94.61,26.31],"h1":[106,139.63,164.5,18.69]},"320x568":{"gif":[112.08,117.81,97.38,27.08],"h1":[78.52,157.58,164.5,18.69]},"646x791":{"gif":[254.92,217.52,138.34,38.47],"h1":[216.45,274.02,215.3,24.47]}};
+  // December 21, 2026 (Oscar, from the drawing): the new phone picture (img/device-phone-2.webp) has a taller screen, so the centered group sits lower. Only the y values changed (x, width and height are the same);
+  // the phone's width is as before. The values on main before that change, kept for the revert:
+  // const MAIN_PHONE = {"390x664":{"gif":[138.41,157.48,115,31.98],"h1":[106.41,204.47,179,20.34]},"430x740":{"gif":[151.53,198.83,128.97,35.86],"h1":[115.7,251.5,200.63,22.81]},"375x553":{"gif":[140.95,100.98,94.61,26.31],"h1":[106,139.63,164.5,18.69]},"320x568":{"gif":[112.08,117.81,97.38,27.08],"h1":[78.52,157.58,164.5,18.69]},"646x791":{"gif":[254.92,217.52,138.34,38.47],"h1":[216.45,274.02,215.3,24.47]}};
+  const MAIN_PHONE = {"390x664":{"gif":[138.41,168.92,115,31.98],"h1":[106.41,215.91,179,20.34]},"430x740":{"gif":[151.53,211.66,128.97,35.86],"h1":[115.7,264.33,200.63,22.81]},"375x553":{"gif":[140.95,110.39,94.61,26.31],"h1":[106,149.03,164.5,18.69]},"320x568":{"gif":[112.08,127.5,97.38,27.08],"h1":[78.52,167.27,164.5,18.69]},"646x791":{"gif":[254.92,231.28,138.34,38.47],"h1":[216.45,287.78,215.3,24.47]}};
   for (const [w, h] of [[390, 664], [430, 740], [375, 553], [320, 568], [646, 791]]) {
     for (const state of ["form", "done"]) {
       const { p, ctx } = await open(w, h);
