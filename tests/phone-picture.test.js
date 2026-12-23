@@ -1,4 +1,4 @@
-// The new phone picture (device-phone-2.webp): which picture each layout loads, the old file kept, the screen inside the pictured phone,
+// The new phone picture (img/device-phone-3.webp, 2007 x 2853): which picture each layout loads, the two old files kept, the screen inside the pictured phone,
 // no line where the picture ends, and the email box still takes a click.
 // Run: node tests/phone-picture.test.js   (needs Playwright with Chromium and git; no network: the Supabase script is replaced by a fake)
 const http = require("http"), fs = require("fs"), path = require("path"), cp = require("child_process");
@@ -8,22 +8,25 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".png": "image/p
 let bad = 0;
 function ok(name, cond, extra) { if (cond) console.log("ok   " + name); else { bad++; console.log("FAIL " + name + (extra !== undefined ? "  " + JSON.stringify(extra) : "")); } }
 const FAKE = "window.supabase={createClient:function(){return{from:function(){return{insert:function(){return Promise.resolve({data:null,error:null})}}}}}};";
-// The pictured phone's body inside the 1024 x 1536 picture.
-const BODY = { x0: 261, x1: 763, y0: 231, y1: 1283 };
+// The pictured phone inside the 2007 x 2853 picture (side buttons included, measured on the file).
+const BODY = { x0: 511, x1: 1495, y0: 399, y1: 2390, PW: 2007, PH: 2853 };
 
 (async () => {
-  // 2. The old picture stays, byte for byte, and nothing refers to it.
-  const OLD = "img/device-" + "phone" + ".webp";
-  const oldNow = fs.readFileSync(path.join(ROOT, OLD));
-  let oldMain = null;
-  for (const ref of ["origin/main", "main"]) { try { oldMain = cp.execFileSync("git", ["show", ref + ":" + OLD], { cwd: ROOT, maxBuffer: 1 << 24 }); break; } catch (e) { } }
-  ok("the old phone picture still exists and its bytes equal those on main", oldMain !== null && Buffer.compare(oldNow, oldMain) === 0, oldMain === null ? "main not found" : [oldNow.length, oldMain.length]);
-  const hits = [];
-  (function walk(d) { for (const n of fs.readdirSync(d)) { if (n === ".git" || n === "node_modules") continue; const f = path.join(d, n), st = fs.statSync(f);
-    if (st.isDirectory()) walk(f); else if (st.size < 5e6 && !/\.(webp|png|gif)$/.test(n) && fs.readFileSync(f, "utf8").includes("device-" + "phone" + ".webp")) hits.push(path.relative(ROOT, f)); } })(ROOT);
-  ok("no file refers to the old phone picture", hits.length === 0, hits);
-  const nw = fs.statSync(path.join(ROOT, "img/device-phone-2.webp")).size;
-  ok("img/device-phone-2.webp is under 60 KB", nw < 60 * 1024, nw);
+  // 2. The old pictures stay, byte for byte, and nothing refers to them.
+  const OLDS = ["img/device-" + "phone" + ".webp", "img/device-" + "phone-2" + ".webp"];
+  for (const OLD of OLDS) {
+    const oldNow = fs.readFileSync(path.join(ROOT, OLD));
+    let oldMain = null;
+    for (const ref of ["origin/main", "main"]) { try { oldMain = cp.execFileSync("git", ["show", ref + ":" + OLD], { cwd: ROOT, maxBuffer: 1 << 24 }); break; } catch (e) { } }
+    ok(OLD + " still exists and its bytes equal those on main", oldMain !== null && Buffer.compare(oldNow, oldMain) === 0, oldMain === null ? "main not found" : [oldNow.length, oldMain.length]);
+    const hits = [];
+    const needle = OLD.slice("img/".length);
+    (function walk(d) { for (const n of fs.readdirSync(d)) { if (n === ".git" || n === "node_modules") continue; const f = path.join(d, n), st = fs.statSync(f);
+      if (st.isDirectory()) walk(f); else if (st.size < 5e6 && !/\.(webp|png|gif)$/.test(n) && fs.readFileSync(f, "utf8").includes(needle)) hits.push(path.relative(ROOT, f)); } })(ROOT);
+    ok("no file refers to " + OLD, hits.length === 0, hits);
+  }
+  const nw = fs.statSync(path.join(ROOT, "img/device-phone-3.webp")).size;
+  ok("img/device-phone-3.webp is under 60 KB", nw < 60 * 1024, nw);
 
   const server = http.createServer((q, r) => {
     let u = q.url.split("?")[0]; if (u === "/") u = "/index.html";
@@ -46,7 +49,7 @@ const BODY = { x0: 261, x1: 763, y0: 231, y1: 1283 };
   for (const [w, h] of [[390, 664], [999, 800]]) {
     const { p, ctx } = await open(w, h);
     const r = await p.evaluate(() => { const i = document.querySelector(".dev"); return { src: i.currentSrc, w: i.naturalWidth, h: i.naturalHeight }; });
-    ok("@" + w + ": the picture is /img/device-phone-2.webp, natural size 1024 x 1536", new URL(r.src).pathname === "/img/device-phone-2.webp" && r.w === 1024 && r.h === 1536, r);
+    ok("@" + w + ": the picture is /img/device-phone-3.webp, natural size 2007 x 2853", new URL(r.src).pathname === "/img/device-phone-3.webp" && r.w === 2007 && r.h === 2853, r);
     await ctx.close();
   }
   for (const [w, h] of [[1000, 800], [1440, 800]]) {
@@ -60,13 +63,13 @@ const BODY = { x0: 261, x1: 763, y0: 231, y1: 1283 };
     const { p, ctx } = await open(w, h);
     // 3. The screen box lies inside the pictured phone.
     const g = await p.evaluate(B => { const d = document.querySelector(".dev").getBoundingClientRect(), s = document.querySelector(".screen").getBoundingClientRect();
-      const ph = { l: d.left + B.x0 / 1024 * d.width, r: d.left + B.x1 / 1024 * d.width, t: d.top + B.y0 / 1536 * d.height, b: d.top + B.y1 / 1536 * d.height };
+      const ph = { l: d.left + B.x0 / B.PW * d.width, r: d.left + B.x1 / B.PW * d.width, t: d.top + B.y0 / B.PH * d.height, b: d.top + B.y1 / B.PH * d.height };
       return { ph, s: { l: s.left, r: s.right, t: s.top, b: s.bottom } }; }, BODY);
     ok("@" + w + "x" + h + ": the .screen box lies inside the pictured phone on all four sides", g.s.l >= g.ph.l && g.s.r <= g.ph.r && g.s.t >= g.ph.t && g.s.b <= g.ph.b, g);
 
     // 4. No line where the picture ends: brightness steps along a column left of the phone and a row below the phone.
     const geo = await p.evaluate(B => { const d = document.querySelector(".dev").getBoundingClientRect(), st = document.querySelector(".stage").getBoundingClientRect();
-      return { phL: d.left + B.x0 / 1024 * d.width, phB: d.top + B.y1 / 1536 * d.height, k: d.width / 1024, stT: st.top, stB: st.bottom, cx: innerWidth / 2 }; }, BODY);
+      return { phL: d.left + B.x0 / B.PW * d.width, phB: d.top + B.y1 / B.PH * d.height, k: d.width / B.PW, stT: st.top, stB: st.bottom, cx: innerWidth / 2 }; }, BODY);
     const shot = await p.screenshot({ type: "png" });
     const px = await p.evaluate(async b64 => { const im = new Image(); im.src = "data:image/png;base64," + b64; await im.decode(); const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
       const x = c.getContext("2d"); x.drawImage(im, 0, 0); return { w: c.width, h: c.height, d: Array.from(x.getImageData(0, 0, c.width, c.height).data) }; }, shot.toString("base64"));
@@ -76,7 +79,7 @@ const BODY = { x0: 261, x1: 763, y0: 231, y1: 1283 };
     for (let y = Math.max(0, Math.floor(geo.stT) - 10); y <= Math.min(px.h - 1, Math.ceil(geo.stB) + 2); y++) pts.push([colX, y]);
     const colStep = maxStep(pts);
     const rowY = (geo.phB + geo.stB) / 2, rpts = []; for (let x = 0; x < px.w; x++) rpts.push([x, rowY]);
-    const endPts = []; for (let y = Math.floor(geo.phB + 30 * geo.k); y <= Math.min(px.h - 1, Math.ceil(geo.stB) + 2); y++) endPts.push([Math.round(geo.cx), y]);
+    const endPts = []; for (let y = Math.floor(geo.phB + 57 * geo.k); y <= Math.min(px.h - 1, Math.ceil(geo.stB) + 2); y++) endPts.push([Math.round(geo.cx), y]);
     const rowStep = Math.max(maxStep(rpts), maxStep(endPts));
     ok("@" + w + "x" + h + ": no line where the picture ends (column left of the phone, row below it, and the way down into the end): largest step " + colStep.toFixed(2) + " and " + rowStep.toFixed(2) + " of 255, at most 4", colStep <= 4.0001 && rowStep <= 4.0001, { colStep, rowStep, geo });
     await ctx.close();
